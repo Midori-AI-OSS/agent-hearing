@@ -1,8 +1,8 @@
-# Midori AI Bloom Hearing v2 Specification
+# Midori AI Bloom Hearing Specification
 
 ## 1. Purpose
 
-This document defines the external contract for Midori AI Bloom Hearing v2.
+This document defines the external contract for Midori AI Bloom Hearing.
 
 It is intended to be the single source of truth for long-lived agent operation.
 Implementations MAY change internally, but externally visible behavior MUST match this specification.
@@ -23,9 +23,9 @@ The words MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY are normative.
 - SHOULD / SHOULD NOT: strong recommendation; deviations require explicit rationale.
 - MAY: optional behavior.
 
-## 4. Locked v2 Constraints
+## 4. Locked Constraints
 
-The following constraints are fixed for v2 and MUST be enforced throughout this file.
+The following constraints are fixed and MUST be enforced throughout this file.
 
 ### 4.1 Command Set
 
@@ -425,7 +425,7 @@ When configured, mutating `manage-voice` actions MUST execute:
 
 `pull -> edit -> commit -> push`
 
-No `auto_*` sync toggle fields are used in v2.
+No `auto_*` sync toggle fields are used.
 
 ### 8.5 Canonical Managed Storage Layout
 
