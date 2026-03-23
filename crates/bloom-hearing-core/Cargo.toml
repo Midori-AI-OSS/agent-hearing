@@ -1,0 +1,19 @@
+[package]
+name = "bloom-hearing-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bloom-hearing-config = { path = "../bloom-hearing-config" }
+bloom-hearing-contract = { path = "../bloom-hearing-contract" }
+bloom-hearing-voice = { path = "../bloom-hearing-voice" }
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

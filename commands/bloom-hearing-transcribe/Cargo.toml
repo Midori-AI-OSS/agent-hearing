@@ -1,0 +1,17 @@
+[package]
+name = "bloom-hearing-transcribe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bloom-hearing-config = { path = "../../crates/bloom-hearing-config" }
+bloom-hearing-contract = { path = "../../crates/bloom-hearing-contract" }
+bloom-hearing-core = { path = "../../crates/bloom-hearing-core" }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

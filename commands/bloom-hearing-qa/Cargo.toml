@@ -1,0 +1,21 @@
+[package]
+name = "bloom-hearing-qa"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bloom-hearing-config = { path = "../../crates/bloom-hearing-config" }
+bloom-hearing-contract = { path = "../../crates/bloom-hearing-contract" }
+bloom-hearing-core = { path = "../../crates/bloom-hearing-core" }
+bloom-hearing-opencode = { path = "../../crates/bloom-hearing-opencode" }
+bloom-hearing-prompts = { path = "../../crates/bloom-hearing-prompts" }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+bloom-hearing-review = { path = "../bloom-hearing-review" }
+bloom-hearing-transcribe = { path = "../bloom-hearing-transcribe" }
+tempfile.workspace = true

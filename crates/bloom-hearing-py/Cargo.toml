@@ -1,0 +1,18 @@
+[package]
+name = "bloom-hearing-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "bloom_hearing_py"
+crate-type = ["cdylib"]
+
+[dependencies]
+bloom-hearing-init = { path = "../../commands/bloom-hearing-init" }
+bloom-hearing-manage-voice = { path = "../../commands/bloom-hearing-manage-voice" }
+bloom-hearing-qa = { path = "../../commands/bloom-hearing-qa" }
+bloom-hearing-review = { path = "../../commands/bloom-hearing-review" }
+bloom-hearing-transcribe = { path = "../../commands/bloom-hearing-transcribe" }
+bloom-hearing-voice-map = { path = "../../commands/bloom-hearing-voice-map" }
+pyo3.workspace = true

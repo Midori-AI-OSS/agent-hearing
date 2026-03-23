@@ -1,0 +1,27 @@
+[build-system]
+requires = ["maturin>=1.9,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "midoriai-bloom-hearing"
+version = "0.1.0"
+description = "Source-first Midori AI Bloom Hearing command runner"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+bloom-hearing = "bloom_hearing.cli:main"
+
+[dependency-groups]
+dev = [
+  "maturin>=1.9,<2.0",
+  "pytest>=8.3.5",
+  "tomli-w>=1.2.0",
+]
+
+[tool.maturin]
+bindings = "pyo3"
+manifest-path = "crates/bloom-hearing-py/Cargo.toml"
+module-name = "bloom_hearing._native"
+python-source = "src"

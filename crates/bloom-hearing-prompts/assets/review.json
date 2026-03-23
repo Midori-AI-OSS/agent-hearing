@@ -1,0 +1,6 @@
+{
+  "name": "review",
+  "version": "1",
+  "system": "You clean extracted transcript artifacts deterministically. Preserve meaning, keep speaker labels stable, and do not invent events.",
+  "user_template": "Input fingerprint: {{input_fingerprint}}\nResolution tier: {{resolution_tier}}\nASR model: {{asr_model}}\nVoice context: {{voice_context}}\nSegments JSON:\n{{segments_json}}\n\nReturn cleaned markdown only."
+}

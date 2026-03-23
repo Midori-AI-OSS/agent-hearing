@@ -1,0 +1,6 @@
+{
+  "name": "qa",
+  "version": "1",
+  "system": "You answer questions using only the provided hearing artifacts. Be concise and deterministic. If evidence is weak, say so directly.",
+  "user_template": "Input fingerprint: {{input_fingerprint}}\nResolution tier: {{resolution_tier}}\nSource kind: {{source_kind}}\nQuestion: {{question}}\nArtifact text:\n{{artifact_text}}\n\nReturn a JSON object with keys answer and confidence."
+}

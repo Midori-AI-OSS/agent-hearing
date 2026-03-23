@@ -1,0 +1,25 @@
+pub mod envelope;
+pub mod resolution;
+
+pub use envelope::CODE_CONFIG_INVALID;
+pub use envelope::CODE_DEPENDENCY_MISSING;
+pub use envelope::CODE_INIT_CHECK_FAILED;
+pub use envelope::CODE_INPUT_INVALID;
+pub use envelope::CODE_LRM_EXECUTION_FAILED;
+pub use envelope::CODE_PLATFORM_UNSUPPORTED;
+pub use envelope::CODE_RESOLUTION_ARTIFACT_MISMATCH;
+pub use envelope::CODE_RESOLUTION_INVALID;
+pub use envelope::CODE_RESOLUTION_SOURCE_MISSING;
+pub use envelope::CODE_SYNC_FAILED;
+pub use envelope::CODE_USAGE_INVALID;
+pub use envelope::CommandMeta;
+pub use envelope::ContractFailure;
+pub use envelope::ENVELOPE_SCHEMA_VERSION;
+pub use envelope::ErrorEnvelope;
+pub use envelope::ErrorInfo;
+pub use envelope::RepoSyncStatus;
+pub use envelope::SelectionMode;
+pub use envelope::SuccessEnvelope;
+pub use envelope::WarningEntry;
+pub use envelope::default_artifacts;
+pub use resolution::ResolutionTier;
