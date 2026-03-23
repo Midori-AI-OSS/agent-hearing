@@ -1,8 +1,8 @@
-# Midori AI Hearing v2 Specification
+# Midori AI Bloom Hearing v2 Specification
 
 ## 1. Purpose
 
-This document defines the external contract for Midori AI Hearing v2.
+This document defines the external contract for Midori AI Bloom Hearing v2.
 
 It is intended to be the single source of truth for long-lived agent operation.
 Implementations MAY change internally, but externally visible behavior MUST match this specification.
@@ -48,12 +48,12 @@ Public CLI usage MUST NOT require a config-path argument.
 
 Configuration path is fixed to:
 
-`~/.midoriai/<programname>/config.toml`
+`~/.midoriai/bloom-hearing/config.toml`
 
 If the config file is missing, the tool MUST:
 
-1. Create `~/.midoriai/<programname>/` if needed.
-2. Create `~/.midoriai/<programname>/config.toml` with defaults.
+1. Create `~/.midoriai/bloom-hearing/` if needed.
+2. Create `~/.midoriai/bloom-hearing/config.toml` with defaults.
 3. Continue execution using that default config.
 
 ### 4.4 Repo-Presence Sync Rule
@@ -68,8 +68,8 @@ No auto-sync toggle flags are used for this rule.
 
 ## 5. Terminology
 
-- Program root: `~/.midoriai/<programname>/`
-- Caller scope: artifact and cache data under the active program root (`~/.midoriai/<programname>/`).
+- Program root: `~/.midoriai/bloom-hearing/`
+- Caller scope: artifact and cache data under the active program root (`~/.midoriai/bloom-hearing/`).
 - Input fingerprint: `sha256` hash of the input media bytes; this is the canonical input identity for lane matching.
 - Requested resolution tier: CLI `--resolution` value when explicitly provided; otherwise `null`.
 - Selected resolution tier: effective tier used by command logic after explicit or implicit selection.
@@ -122,7 +122,7 @@ Contract rules:
 
 All commands MUST be invokable as:
 
-`<runner-uvx-cmd> <programname> <command> [flags]`
+`<runner-uvx-cmd> bloom-hearing <command> [flags]`
 
 All commands MUST discover config from Section 4.3.
 No command MAY require or accept a public `--config` argument.
@@ -134,7 +134,7 @@ Purpose: bootstrap and validate runtime prerequisites.
 
 Syntax:
 
-`<runner-uvx-cmd> <programname> init [--format text|json] [--strict]`
+`<runner-uvx-cmd> bloom-hearing init [--format text|json] [--strict]`
 
 Required flags: none.
 
@@ -145,14 +145,14 @@ Optional flags and defaults:
 
 Behavior:
 
-- MUST create `~/.midoriai/<programname>/` if missing.
-- MUST create default `~/.midoriai/<programname>/config.toml` if missing.
+- MUST create `~/.midoriai/bloom-hearing/` if missing.
+- MUST create default `~/.midoriai/bloom-hearing/config.toml` if missing.
 - MUST validate config parse and required keys.
 - MUST validate required runtime dependencies and writable directories.
 
 Example:
 
-`<runner-uvx-cmd> <programname> init --format json`
+`<runner-uvx-cmd> bloom-hearing init --format json`
 
 ### 7.3 Command: `transcribe`
 
@@ -160,7 +160,7 @@ Purpose: stage-1 extraction artifacts from media input.
 
 Syntax:
 
-`<runner-uvx-cmd> <programname> transcribe --input <abs-path> [--resolution mini|low|mid|high] [--max-seconds <float>] [--chunk-target-sec <float>] [--chunk-min-sec <float>] [--chunk-max-sec <float>] [--chunk-overlap-sec <float>] [--silence-threshold-db <float>] [--min-silence-sec <float>] [--gpu] [--skip-diarization] [--refresh-cache] [--format text|json]`
+`<runner-uvx-cmd> bloom-hearing transcribe --input <abs-path> [--resolution mini|low|mid|high] [--max-seconds <float>] [--chunk-target-sec <float>] [--chunk-min-sec <float>] [--chunk-max-sec <float>] [--chunk-overlap-sec <float>] [--silence-threshold-db <float>] [--min-silence-sec <float>] [--gpu] [--skip-diarization] [--refresh-cache] [--format text|json]`
 
 Required flags:
 
@@ -188,7 +188,7 @@ Behavior:
 
 Example:
 
-`<runner-uvx-cmd> <programname> transcribe --input /abs/audio.m4a --gpu --format json`
+`<runner-uvx-cmd> bloom-hearing transcribe --input /abs/audio.m4a --gpu --format json`
 
 ### 7.4 Command: `review`
 
@@ -196,7 +196,7 @@ Purpose: stage-2 cleanup/review from extraction artifacts.
 
 Syntax:
 
-`<runner-uvx-cmd> <programname> review --input <abs-path> [--resolution mini|low|mid|high] [--format markdown|json]`
+`<runner-uvx-cmd> bloom-hearing review --input <abs-path> [--resolution mini|low|mid|high] [--format markdown|json]`
 
 Required flags:
 
@@ -218,7 +218,7 @@ Behavior:
 
 Example:
 
-`<runner-uvx-cmd> <programname> review --input /abs/audio.m4a --format json`
+`<runner-uvx-cmd> bloom-hearing review --input /abs/audio.m4a --format json`
 
 ### 7.5 Command: `qa`
 
@@ -226,7 +226,7 @@ Purpose: stage-3 question answering over prepared artifacts.
 
 Syntax:
 
-`<runner-uvx-cmd> <programname> qa --input <abs-path> --question <text> [--resolution mini|low|mid|high] [--source auto|review|artifacts] [--format answer|json]`
+`<runner-uvx-cmd> bloom-hearing qa --input <abs-path> --question <text> [--resolution mini|low|mid|high] [--source auto|review|artifacts] [--format answer|json]`
 
 Required flags:
 
@@ -258,7 +258,7 @@ Behavior:
 
 Example:
 
-`<runner-uvx-cmd> <programname> qa --input /abs/audio.m4a --question "What happened?" --source auto`
+`<runner-uvx-cmd> bloom-hearing qa --input /abs/audio.m4a --question "What happened?" --source auto`
 
 ### 7.6 Command: `voice-map`
 
@@ -266,7 +266,7 @@ Purpose: maintain misspelling/alias mapping for speaker and character normalizat
 
 Syntax:
 
-`<runner-uvx-cmd> <programname> voice-map <action> [flags]`
+`<runner-uvx-cmd> bloom-hearing voice-map <action> [flags]`
 
 Actions:
 
@@ -282,7 +282,7 @@ Defaults:
 
 Example:
 
-`<runner-uvx-cmd> <programname> voice-map add-character --speaker henry --character sigi --variant "Siggy"`
+`<runner-uvx-cmd> bloom-hearing voice-map add-character --speaker henry --character sigi --variant "Siggy"`
 
 ### 7.7 Command: `manage-voice`
 
@@ -290,7 +290,7 @@ Purpose: manage speaker profiles and sample lifecycle under managed storage.
 
 Syntax:
 
-`<runner-uvx-cmd> <programname> manage-voice <action> [flags]`
+`<runner-uvx-cmd> bloom-hearing manage-voice <action> [flags]`
 
 Lifecycle actions:
 
@@ -313,7 +313,7 @@ Repo sync behavior for mutating actions (`capture`, `add`, `remove`, `ensure-pro
 
 Example:
 
-`<runner-uvx-cmd> <programname> manage-voice add --speaker henry --file /abs/speaker.wav`
+`<runner-uvx-cmd> bloom-hearing manage-voice add --speaker henry --file /abs/speaker.wav`
 
 ## 8. Configuration and Managed Storage Contract
 
@@ -321,7 +321,7 @@ Example:
 
 The config file path is fixed and MUST be resolved as:
 
-`~/.midoriai/<programname>/config.toml`
+`~/.midoriai/bloom-hearing/config.toml`
 
 Rules:
 
@@ -333,8 +333,8 @@ Rules:
 
 Before executing command logic, the tool MUST bootstrap config state:
 
-1. Ensure `~/.midoriai/<programname>/` exists.
-2. Ensure `~/.midoriai/<programname>/config.toml` exists.
+1. Ensure `~/.midoriai/bloom-hearing/` exists.
+2. Ensure `~/.midoriai/bloom-hearing/config.toml` exists.
 3. If missing, write a default TOML and continue execution.
 
 Bootstrap MUST be idempotent and safe to run repeatedly.
@@ -374,22 +374,22 @@ skip_diarization = false
 refresh_cache = false
 
 [paths]
-root_dir = "~/.midoriai/<programname>"
-cache_dir = "~/.midoriai/<programname>/cache"
-artifacts_dir = "~/.midoriai/<programname>/artifacts"
-logs_dir = "~/.midoriai/<programname>/logs"
-voices_dir = "~/.midoriai/<programname>/voices"
+root_dir = "~/.midoriai/bloom-hearing"
+cache_dir = "~/.midoriai/bloom-hearing/cache"
+artifacts_dir = "~/.midoriai/bloom-hearing/artifacts"
+logs_dir = "~/.midoriai/bloom-hearing/logs"
+voices_dir = "~/.midoriai/bloom-hearing/voices"
 
 [voices]
-profiles_dir = "~/.midoriai/<programname>/voices/profiles"
+profiles_dir = "~/.midoriai/bloom-hearing/voices/profiles"
 default_sample_rate_hz = 16000
 default_capture_seconds = 10
 
 [voice_repo]
 remote_url = "https://github.com/<org>/<voices-repo>.git"
-repo_path = "~/.midoriai/<programname>/voices"
+repo_path = "~/.midoriai/bloom-hearing/voices"
 branch = "main"
-commit_name = "Midori AI Hearing Bot"
+commit_name = "Midori AI Bloom Hearing Bot"
 commit_email = "midoriai-hearing@local"
 commit_prefix = "[manage-voice]"
 ```
@@ -417,7 +417,7 @@ A repo is considered configured when either condition is true:
 Auto-clone rule:
 
 - If `voice_repo.remote_url` is configured and local repo is missing, runtime MUST auto-clone into:
-  - `~/.midoriai/<programname>/voices/`
+  - `~/.midoriai/bloom-hearing/voices/`
 - After auto-clone, mutating `manage-voice` actions MUST use the existing sync flow:
   - `pull -> edit -> commit -> push`
 
@@ -429,27 +429,27 @@ No `auto_*` sync toggle fields are used in v2.
 
 ### 8.5 Canonical Managed Storage Layout
 
-All managed files MUST live under `~/.midoriai/<programname>/`.
+All managed files MUST live under `~/.midoriai/bloom-hearing/`.
 
 Canonical contracts:
 
 - Config:
-  - `~/.midoriai/<programname>/config.toml`
+  - `~/.midoriai/bloom-hearing/config.toml`
 - Logs:
-  - `~/.midoriai/<programname>/logs/<command>-<run_id>.log`
+  - `~/.midoriai/bloom-hearing/logs/<command>-<run_id>.log`
 - Cache snapshots:
-  - `~/.midoriai/<programname>/cache/<cache_key>/extraction.json`
+  - `~/.midoriai/bloom-hearing/cache/<cache_key>/extraction.json`
 - Run artifacts:
-  - `~/.midoriai/<programname>/artifacts/runs/<run_id>/pipeline.json`
-  - `~/.midoriai/<programname>/artifacts/runs/<run_id>/meta.json`
-  - `~/.midoriai/<programname>/artifacts/runs/<run_id>/cleaned.md`
-  - `~/.midoriai/<programname>/artifacts/runs/<run_id>/review.json`
-  - `~/.midoriai/<programname>/artifacts/runs/<run_id>/qa.txt`
-  - `~/.midoriai/<programname>/artifacts/runs/<run_id>/error.json`
+  - `~/.midoriai/bloom-hearing/artifacts/runs/<run_id>/pipeline.json`
+  - `~/.midoriai/bloom-hearing/artifacts/runs/<run_id>/meta.json`
+  - `~/.midoriai/bloom-hearing/artifacts/runs/<run_id>/cleaned.md`
+  - `~/.midoriai/bloom-hearing/artifacts/runs/<run_id>/review.json`
+  - `~/.midoriai/bloom-hearing/artifacts/runs/<run_id>/qa.txt`
+  - `~/.midoriai/bloom-hearing/artifacts/runs/<run_id>/error.json`
 - Voice profiles and samples:
-  - `~/.midoriai/<programname>/voices/profiles/<speaker_slug>/profile.toml`
-  - `~/.midoriai/<programname>/voices/profiles/<speaker_slug>/samples/<sample_id>.wav`
-  - `~/.midoriai/<programname>/voices/.git` (when `voice_repo.remote_url` is configured)
+  - `~/.midoriai/bloom-hearing/voices/profiles/<speaker_slug>/profile.toml`
+  - `~/.midoriai/bloom-hearing/voices/profiles/<speaker_slug>/samples/<sample_id>.wav`
+  - `~/.midoriai/bloom-hearing/voices/.git` (when `voice_repo.remote_url` is configured)
 
 ### 8.6 Write and Sync Failure Guarantees
 
@@ -660,16 +660,16 @@ Resolution metadata MUST be persisted in deterministic locations in cache and ru
 Required location and key contract:
 
 - Cache extraction snapshot:
-  - Path: `~/.midoriai/<programname>/cache/<cache_key>/extraction.json`
+  - Path: `~/.midoriai/bloom-hearing/cache/<cache_key>/extraction.json`
   - Keys: `meta.input_fingerprint`, `meta.resolution_tier`, `meta.asr_model`
 - Run metadata:
-  - Path: `~/.midoriai/<programname>/artifacts/runs/<run_id>/meta.json`
+  - Path: `~/.midoriai/bloom-hearing/artifacts/runs/<run_id>/meta.json`
   - Keys: `input_fingerprint`, `resolution_tier`, `asr_model`
 - Pipeline summary:
-  - Path: `~/.midoriai/<programname>/artifacts/runs/<run_id>/pipeline.json`
+  - Path: `~/.midoriai/bloom-hearing/artifacts/runs/<run_id>/pipeline.json`
   - Keys: `meta.input_fingerprint`, `meta.resolution_tier`, `meta.asr_model`
 - Review output:
-  - Path: `~/.midoriai/<programname>/artifacts/runs/<run_id>/review.json`
+  - Path: `~/.midoriai/bloom-hearing/artifacts/runs/<run_id>/review.json`
   - Keys: `meta.input_fingerprint`, `meta.resolution_tier`
 
 Contract rules:
@@ -678,7 +678,7 @@ Contract rules:
 - `resolution_tier` MUST be one of `mini|low|mid|high`.
 - Persisted `resolution_tier` MUST match explicit `--resolution` when provided, or match implicitly selected tier when resolution is omitted.
 - `input_fingerprint` MUST be the canonical identity key for same-input matching.
-- Omitted-resolution lane scan MUST consider candidates only from caller scope under `~/.midoriai/<programname>/`.
+- Omitted-resolution lane scan MUST consider candidates only from caller scope under `~/.midoriai/bloom-hearing/`.
 - Candidate eligibility for omitted-resolution scan MUST require matching `input_fingerprint` and valid `resolution_tier` metadata.
 - Candidates with missing, malformed, or partial required metadata MUST be ignored during omitted-resolution scan.
 - If multiple usable candidates exist in the same tier for the same source type, runtime MUST apply deterministic same-tier candidate ordering from Section 9.6.
@@ -736,7 +736,7 @@ Required runtime dependencies (validated by `init`):
 - Voice and repo operations:
   - `git` (required when repo sync is configured)
 - Filesystem:
-  - Read/write access under `~/.midoriai/<programname>/`
+  - Read/write access under `~/.midoriai/bloom-hearing/`
 
 Stage responsibilities and side-effect boundaries:
 
@@ -800,7 +800,7 @@ Common failure and recovery guidance:
 First run on a new machine MUST follow this sequence:
 
 1. Run `init`.
-2. Confirm bootstrap created `~/.midoriai/<programname>/config.toml`.
+2. Confirm bootstrap created `~/.midoriai/bloom-hearing/config.toml`.
 3. Validate dependency checks returned by `init`.
 4. Run `transcribe` on a known input file.
 5. Run `review`.
@@ -817,7 +817,7 @@ Standard operation SHOULD follow:
 
 Voice operations MAY be performed at any time with `manage-voice` and `voice-map`.
 
-When `voice_repo.remote_url` is configured and local repo is missing, the first mutating `manage-voice` operation MUST auto-clone to `~/.midoriai/<programname>/voices/` before applying sync flow.
+When `voice_repo.remote_url` is configured and local repo is missing, the first mutating `manage-voice` operation MUST auto-clone to `~/.midoriai/bloom-hearing/voices/` before applying sync flow.
 
 ### 11.3 Failure Diagnostics Playbook
 
@@ -854,9 +854,9 @@ The specification is acceptable only if all checks pass:
 - Command set is exactly `init`, `transcribe`, `review`, `qa`, `voice-map`, `manage-voice`.
 - LRM references are `opencode` only.
 - No command accepts a public `--config` argument.
-- Config path appears only as `~/.midoriai/<programname>/config.toml`.
+- Config path appears only as `~/.midoriai/bloom-hearing/config.toml`.
 - Repo-presence sync rule is documented as automatic with no auto-toggle fields.
-- Auto-clone rule is documented: configured `voice_repo.remote_url` plus missing local repo MUST clone to `~/.midoriai/<programname>/voices/`.
+- Auto-clone rule is documented: configured `voice_repo.remote_url` plus missing local repo MUST clone to `~/.midoriai/bloom-hearing/voices/`.
 
 ### 12.2 Scenario Acceptance Checks
 
@@ -867,7 +867,7 @@ The following scenarios MUST be fully covered in examples or runbooks:
 - `qa` prerequisite failures for each source mode.
 - `manage-voice` repo-sync failure and recovery behavior.
 - `manage-voice` auto-clone behavior:
-  - When `voice_repo.remote_url` is configured and local repo is missing, first mutating action MUST clone into `~/.midoriai/<programname>/voices/`.
+  - When `voice_repo.remote_url` is configured and local repo is missing, first mutating action MUST clone into `~/.midoriai/bloom-hearing/voices/`.
   - After clone, mutating action MUST proceed using `pull -> edit -> commit -> push`.
   - If clone fails, command MUST fail before edit with actionable diagnostics.
 - Resolution lane isolation:
@@ -902,11 +902,11 @@ Use this checklist before accepting spec edits:
 - [ ] Command set remains exactly: `init`, `transcribe`, `review`, `qa`, `voice-map`, `manage-voice`.
 - [ ] All LRM references remain `opencode` only.
 - [ ] Public CLI still rejects/omits `--config`.
-- [ ] Fixed config path remains `~/.midoriai/<programname>/config.toml`.
+- [ ] Fixed config path remains `~/.midoriai/bloom-hearing/config.toml`.
 - [ ] Missing config behavior still says: create defaults, then continue.
 - [ ] Repo presence still means sync ON for mutating `manage-voice` actions.
 - [ ] Sync sequence text remains exactly `pull -> edit -> commit -> push`.
-- [ ] Auto-clone contract is explicit: configured `voice_repo.remote_url` + missing local repo clones to `~/.midoriai/<programname>/voices/` before mutating sync.
+- [ ] Auto-clone contract is explicit: configured `voice_repo.remote_url` + missing local repo clones to `~/.midoriai/bloom-hearing/voices/` before mutating sync.
 - [ ] Resolution metadata location contract is explicit and deterministic in cache and run artifacts.
 - [ ] `RESOLUTION_ARTIFACT_MISMATCH` applicability is explicit for `review` and all `qa --source` modes.
 - [ ] Acceptance scenarios include lane isolation, cross-tier mismatch, qa source matrix, config invalid cases, and LRM high to xhigh fallback.
