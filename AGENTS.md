@@ -24,11 +24,11 @@
 - Keep commit and pull-request messages in the `[TYPE] Title` format.
 - When a build retry occurs, GitHub Actions may emit an automatic commit titled `"Applying previous commit."`; this does not replace the need for clear `[TYPE]` commit messages.
 
-### Configuration and Secrets Policy (Repository-wide)
+### Configuration Policy
 
 - Do not introduce project-defined environment variables for application behavior.
 - Do not store secrets in environment variables.
-- All app settings (including log levels, timeouts, IDs, feature flags, and secrets) must come from repository-managed config files.
+- All app settings (including log levels, timeouts, IDs, feature flags, and secrets) must come from config files.
 - Approved configuration backend allowlist: repository-managed config files only.
 - Treat `.env`, Docker `ENV`, Compose `environment`, and `std::env`-driven app config as disallowed patterns for this repository.
 - If a value controls this project’s behavior, it belongs in config, not env.
