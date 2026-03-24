@@ -101,12 +101,15 @@
 
 ## Evidence Files
 
-- `/tmp/bh-test/init.stdout`
-- `/tmp/bh-test/transcribe.stdout`
-- `/tmp/bh-test/review.stdout`
-- `/tmp/bh-test/qa.stdout`
-- `/tmp/bh-test/qa-artifacts.stdout`
-- `/tmp/bh-test/qa-auto.stdout`
-- `/tmp/bh-test/opencode-probe.stdout`
-- `/tmp/bh-test/opencode-probe.stderr`
-- `/tmp/bh-test/opencode-models-openai.stdout`
+- Evidence folder (repo-local): `.feedback/evidence/2026-03-24-bh-test/`
+- Evidence zip (repo-local): `.feedback/evidence/2026-03-24-bh-test.zip`
+- Key files:
+- `.feedback/evidence/2026-03-24-bh-test/init.stdout`
+- `.feedback/evidence/2026-03-24-bh-test/transcribe.stdout`
+- `.feedback/evidence/2026-03-24-bh-test/review.stdout`
+- `.feedback/evidence/2026-03-24-bh-test/qa.stdout`
+- `.feedback/evidence/2026-03-24-bh-test/qa-artifacts.stdout`
+- `.feedback/evidence/2026-03-24-bh-test/qa-auto.stdout`
+- `.feedback/evidence/2026-03-24-bh-test/opencode-probe.stdout`
+- `.feedback/evidence/2026-03-24-bh-test/opencode-probe.stderr`
+- `.feedback/evidence/2026-03-24-bh-test/opencode-models-openai.stdout`

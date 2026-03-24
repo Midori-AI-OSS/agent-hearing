@@ -1,0 +1,15 @@
+{
+  "ok": false,
+  "command": "qa",
+  "meta": {
+    "schema_version": "1.0",
+    "run_id": "1799acb9e5377190",
+    "timestamp_unix": 1774353737
+  },
+  "error": {
+    "code": "LRM_EXECUTION_FAILED",
+    "message": "opencode run returned no text events",
+    "details": {}
+  },
+  "warnings": []
+}
