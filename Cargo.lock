@@ -162,6 +162,7 @@ dependencies = [
 name = "bloom-hearing-py"
 version = "0.1.0"
 dependencies = [
+ "bloom-hearing-core",
  "bloom-hearing-init",
  "bloom-hearing-manage-voice",
  "bloom-hearing-qa",

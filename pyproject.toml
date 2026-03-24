@@ -8,7 +8,9 @@ version = "0.1.0"
 description = "Source-first Midori AI Bloom Hearing command runner"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+  "faster-whisper>=1.2.1",
+]
 
 [project.scripts]
 bloom-hearing = "bloom_hearing.cli:main"

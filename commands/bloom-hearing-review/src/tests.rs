@@ -18,11 +18,28 @@ fn review_uses_highest_eligible_lane_implicitly() {
     )
     .expect("write ffprobe");
     let fake_opencode = temp_dir.path().join("fake-opencode.sh");
+    let fake_python = temp_dir.path().join("fake-python.sh");
     fs::write(
         &fake_opencode,
         "#!/bin/sh\nif [ \"$1\" = \"models\" ]; then printf '{\"id\":\"gpt-oss-20b\",\"variants\":{\"high\":{},\"xhigh\":{}}}'; exit 0; fi\nprintf '{\"type\":\"text\",\"part\":{\"text\":\"# cleaned\"}}'",
     )
     .expect("write opencode");
+    fs::write(
+        &fake_python,
+        r#"#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--output" ]; then
+    out="$2"
+    shift 2
+    continue
+  fi
+  shift
+done
+printf '%s\n' '{"segments":[{"start_sec":0.0,"end_sec":1.0,"text":"Henry says hello"}]}' > "$out"
+"#,
+    )
+    .expect("write python");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -37,12 +54,18 @@ fn review_uses_highest_eligible_lane_implicitly() {
         opencode_permissions.set_mode(0o755);
         fs::set_permissions(&fake_opencode, opencode_permissions)
             .expect("set opencode permissions");
+        let mut python_permissions = fs::metadata(&fake_python)
+            .expect("python metadata")
+            .permissions();
+        python_permissions.set_mode(0o755);
+        fs::set_permissions(&fake_python, python_permissions).expect("set python permissions");
     }
     let commands = ExternalCommands {
         ffmpeg_command: "/bin/sh".to_string(),
         ffprobe_command: fake_ffprobe.to_string_lossy().to_string(),
         git_command: "/bin/sh".to_string(),
         opencode_command: fake_opencode.to_string_lossy().to_string(),
+        python_command: fake_python.to_string_lossy().to_string(),
         os_name: "linux".to_string(),
     };
     let transcribe_arguments = vec![
@@ -108,11 +131,28 @@ fn review_explicit_cross_tier_request_fails_with_mismatch() {
     )
     .expect("write ffprobe");
     let fake_opencode = temp_dir.path().join("fake-opencode.sh");
+    let fake_python = temp_dir.path().join("fake-python.sh");
     fs::write(
         &fake_opencode,
         "#!/bin/sh\nif [ \"$1\" = \"models\" ]; then printf '{\"id\":\"gpt-oss-20b\",\"variants\":{\"high\":{},\"xhigh\":{}}}'; exit 0; fi\nprintf '{\"type\":\"text\",\"part\":{\"text\":\"# cleaned\"}}'",
     )
     .expect("write opencode");
+    fs::write(
+        &fake_python,
+        r#"#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--output" ]; then
+    out="$2"
+    shift 2
+    continue
+  fi
+  shift
+done
+printf '%s\n' '{"segments":[{"start_sec":0.0,"end_sec":1.0,"text":"Henry says hello"}]}' > "$out"
+"#,
+    )
+    .expect("write python");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -127,12 +167,18 @@ fn review_explicit_cross_tier_request_fails_with_mismatch() {
         opencode_permissions.set_mode(0o755);
         fs::set_permissions(&fake_opencode, opencode_permissions)
             .expect("set opencode permissions");
+        let mut python_permissions = fs::metadata(&fake_python)
+            .expect("python metadata")
+            .permissions();
+        python_permissions.set_mode(0o755);
+        fs::set_permissions(&fake_python, python_permissions).expect("set python permissions");
     }
     let commands = ExternalCommands {
         ffmpeg_command: "/bin/sh".to_string(),
         ffprobe_command: fake_ffprobe.to_string_lossy().to_string(),
         git_command: "/bin/sh".to_string(),
         opencode_command: fake_opencode.to_string_lossy().to_string(),
+        python_command: fake_python.to_string_lossy().to_string(),
         os_name: "linux".to_string(),
     };
     assert_eq!(

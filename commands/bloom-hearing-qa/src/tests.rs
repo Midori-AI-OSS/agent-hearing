@@ -18,11 +18,28 @@ fn qa_auto_prefers_same_tier_review_then_artifacts() {
     )
     .expect("write ffprobe");
     let fake_opencode = temp_dir.path().join("fake-opencode.sh");
+    let fake_python = temp_dir.path().join("fake-python.sh");
     fs::write(
         &fake_opencode,
         "#!/bin/sh\nif [ \"$1\" = \"models\" ]; then printf '%s' '{\"id\":\"gpt-oss-20b\",\"variants\":{\"high\":{},\"xhigh\":{}}}{\"id\":\"gpt-oss-120b\",\"variants\":{\"high\":{},\"xhigh\":{}}}'; exit 0; fi\nif [ \"$5\" = \"openai/gpt-oss-20b\" ]; then printf '%s' '{\"type\":\"text\",\"part\":{\"text\":\"# cleaned\"}}'; exit 0; fi\nprintf '%s' '{\"type\":\"text\",\"part\":{\"text\":\"{\\\"answer\\\":\\\"done\\\",\\\"confidence\\\":\\\"high\\\"}\"}}'",
     )
     .expect("write opencode");
+    fs::write(
+        &fake_python,
+        r#"#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--output" ]; then
+    out="$2"
+    shift 2
+    continue
+  fi
+  shift
+done
+printf '%s\n' '{"segments":[{"start_sec":0.0,"end_sec":1.0,"text":"Henry says hello"}]}' > "$out"
+"#,
+    )
+    .expect("write python");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -37,12 +54,18 @@ fn qa_auto_prefers_same_tier_review_then_artifacts() {
         opencode_permissions.set_mode(0o755);
         fs::set_permissions(&fake_opencode, opencode_permissions)
             .expect("set opencode permissions");
+        let mut python_permissions = fs::metadata(&fake_python)
+            .expect("python metadata")
+            .permissions();
+        python_permissions.set_mode(0o755);
+        fs::set_permissions(&fake_python, python_permissions).expect("set python permissions");
     }
     let commands = ExternalCommands {
         ffmpeg_command: "/bin/sh".to_string(),
         ffprobe_command: fake_ffprobe.to_string_lossy().to_string(),
         git_command: "/bin/sh".to_string(),
         opencode_command: fake_opencode.to_string_lossy().to_string(),
+        python_command: fake_python.to_string_lossy().to_string(),
         os_name: "linux".to_string(),
     };
     assert_eq!(
@@ -108,11 +131,28 @@ fn qa_auto_falls_back_to_same_tier_artifacts_when_review_is_malformed() {
     )
     .expect("write ffprobe");
     let fake_opencode = temp_dir.path().join("fake-opencode.sh");
+    let fake_python = temp_dir.path().join("fake-python.sh");
     fs::write(
         &fake_opencode,
         "#!/bin/sh\nif [ \"$1\" = \"models\" ]; then printf '%s' '{\"id\":\"gpt-oss-20b\",\"variants\":{\"high\":{},\"xhigh\":{}}}{\"id\":\"gpt-oss-120b\",\"variants\":{\"high\":{},\"xhigh\":{}}}'; exit 0; fi\nif [ \"$5\" = \"openai/gpt-oss-20b\" ]; then printf '%s' '{\"type\":\"text\",\"part\":{\"text\":\"# cleaned\"}}'; exit 0; fi\nprintf '%s' '{\"type\":\"text\",\"part\":{\"text\":\"{\\\"answer\\\":\\\"done\\\",\\\"confidence\\\":\\\"high\\\"}\"}}'",
     )
     .expect("write opencode");
+    fs::write(
+        &fake_python,
+        r#"#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--output" ]; then
+    out="$2"
+    shift 2
+    continue
+  fi
+  shift
+done
+printf '%s\n' '{"segments":[{"start_sec":0.0,"end_sec":1.0,"text":"Henry says hello"}]}' > "$out"
+"#,
+    )
+    .expect("write python");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -127,12 +167,18 @@ fn qa_auto_falls_back_to_same_tier_artifacts_when_review_is_malformed() {
         opencode_permissions.set_mode(0o755);
         fs::set_permissions(&fake_opencode, opencode_permissions)
             .expect("set opencode permissions");
+        let mut python_permissions = fs::metadata(&fake_python)
+            .expect("python metadata")
+            .permissions();
+        python_permissions.set_mode(0o755);
+        fs::set_permissions(&fake_python, python_permissions).expect("set python permissions");
     }
     let commands = ExternalCommands {
         ffmpeg_command: "/bin/sh".to_string(),
         ffprobe_command: fake_ffprobe.to_string_lossy().to_string(),
         git_command: "/bin/sh".to_string(),
         opencode_command: fake_opencode.to_string_lossy().to_string(),
+        python_command: fake_python.to_string_lossy().to_string(),
         os_name: "linux".to_string(),
     };
     assert_eq!(

@@ -1,3 +1,5 @@
+mod asr;
+
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -10,7 +12,6 @@ use bloom_hearing_contract::SuccessEnvelope;
 use bloom_hearing_core::CommandOutput;
 use bloom_hearing_core::ExternalCommands;
 use bloom_hearing_core::ExtractionArtifact;
-use bloom_hearing_core::ExtractionSegment;
 use bloom_hearing_core::ManagedRun;
 use bloom_hearing_core::PipelineArtifact;
 use bloom_hearing_core::RunMetadataArtifact;
@@ -22,11 +23,13 @@ use bloom_hearing_core::default_missing_artifacts;
 use bloom_hearing_core::format_json_pretty;
 use bloom_hearing_core::inspect_media_duration;
 use bloom_hearing_core::load_voice_context;
-use bloom_hearing_core::normalize_text_with_context;
 use bloom_hearing_core::sha256_file;
 use clap::Parser;
 use serde::Serialize;
 use serde_json::json;
+
+use asr::TranscribeRequest;
+use asr::transcribe_segments;
 
 pub const COMMAND_NAME: &str = "transcribe";
 
@@ -232,29 +235,27 @@ fn run_parsed(
         cli.chunk_max_sec,
         cli.chunk_overlap_sec,
     );
-    let segments = chunk_ranges
-        .iter()
-        .enumerate()
-        .map(|(index, (start_sec, end_sec))| {
-            let base_text = format!(
-                "input={} fingerprint={} lane={} asr={} chunk={} range={start_sec:.3}-{end_sec:.3}",
-                input_path
-                    .file_name()
-                    .and_then(|value| value.to_str())
-                    .unwrap_or_default(),
-                &input_fingerprint[..12.min(input_fingerprint.len())],
-                resolution_tier.as_str(),
-                default_asr_model(resolution_tier),
-                index + 1,
-            );
-            ExtractionSegment {
-                index: index as i64,
-                start_sec: *start_sec,
-                end_sec: *end_sec,
-                text: normalize_text_with_context(&base_text, &voice_context),
-            }
-        })
-        .collect::<Vec<_>>();
+    let models_dir = loaded.paths.root_dir.join("models").join("faster-whisper");
+    let scratch_dir = run.run_dir.join("asr");
+    let transcribe_request = TranscribeRequest {
+        commands,
+        input_path: &input_path,
+        source_duration_sec: duration_sec,
+        effective_duration_sec: effective_duration,
+        scratch_dir: &scratch_dir,
+        models_dir: &models_dir,
+        resolution_tier,
+        chunk_ranges: &chunk_ranges,
+        use_gpu: cli.gpu,
+        voice_context: &voice_context,
+    };
+    let segments = match transcribe_segments(&transcribe_request) {
+        Ok(segments) => segments,
+        Err(error) => {
+            let failure = ContractFailure::runtime(CODE_INPUT_INVALID, error.to_string());
+            return emit_failure(&run, &cli.format, failure);
+        }
+    };
     let extraction = ExtractionArtifact {
         meta: bloom_hearing_core::ArtifactMeta::new(
             run.meta.run_id.clone(),
@@ -286,7 +287,7 @@ fn run_parsed(
         return emit_failure(&run, &cli.format, failure);
     }
     let result = TranscribeResult {
-        chunk_count: segments.len() as i64,
+        chunk_count: chunk_ranges.len() as i64,
         duration_sec: effective_duration,
         cache_key: cache_key.clone(),
         resolution_tier: resolution_tier.as_str().to_string(),
@@ -404,6 +405,7 @@ mod tests {
 
     use super::run_with_dependencies;
     use bloom_hearing_core::ExternalCommands;
+    use serde_json::Value;
 
     #[test]
     fn transcribe_writes_lane_tagged_artifacts() {
@@ -418,6 +420,23 @@ mod tests {
             "#!/bin/sh\nprintf '{\"format\":{\"duration\":\"12.5\"}}'",
         )
         .expect("write ffprobe script");
+        let fake_python = temp_dir.path().join("fake-python.sh");
+        fs::write(
+            &fake_python,
+            r#"#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--output" ]; then
+    out="$2"
+    shift 2
+    continue
+  fi
+  shift
+done
+printf '%s\n' '{"segments":[{"start_sec":0.0,"end_sec":1.25,"text":"Henry says hello"}]}' > "$out"
+"#,
+        )
+        .expect("write fake python script");
         let mut permissions = fs::metadata(&script_path)
             .expect("script metadata")
             .permissions();
@@ -426,12 +445,18 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             permissions.set_mode(0o755);
             fs::set_permissions(&script_path, permissions).expect("set permissions");
+            let mut python_permissions = fs::metadata(&fake_python)
+                .expect("python metadata")
+                .permissions();
+            python_permissions.set_mode(0o755);
+            fs::set_permissions(&fake_python, python_permissions).expect("set python permissions");
         }
         let commands = ExternalCommands {
             ffmpeg_command: "/bin/sh".to_string(),
             ffprobe_command: script_path.to_string_lossy().to_string(),
             git_command: "/bin/sh".to_string(),
             opencode_command: "/bin/sh".to_string(),
+            python_command: fake_python.to_string_lossy().to_string(),
             os_name: "linux".to_string(),
         };
         let output = run_with_dependencies(
@@ -446,6 +471,14 @@ mod tests {
         );
         assert_eq!(output.exit_code, 0);
         assert!(output.stdout.contains("\"resolution_tier\": \"high\""));
+        let payload: Value = serde_json::from_str(&output.stdout).expect("parse transcribe json");
+        let extraction_path = payload["artifacts"]["extraction_json"]
+            .as_str()
+            .expect("extraction path");
+        let extraction_text =
+            fs::read_to_string(extraction_path).expect("read extraction artifact");
+        assert!(extraction_text.contains("Henry says hello"));
+        assert!(!extraction_text.contains("fingerprint="));
         assert!(home_dir.join(".midoriai/bloom-hearing/artifacts").exists());
         assert!(home_dir.join(".midoriai/bloom-hearing/cache").exists());
     }

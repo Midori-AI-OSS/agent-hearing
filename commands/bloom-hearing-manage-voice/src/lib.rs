@@ -17,8 +17,8 @@ use bloom_hearing_core::normalize_speaker_slug;
 use bloom_hearing_voice::RepoSyncFailure;
 use bloom_hearing_voice::SampleSummary;
 use bloom_hearing_voice::SpeakerProfile;
+use bloom_hearing_voice::capture_sample;
 use bloom_hearing_voice::ensure_profile;
-use bloom_hearing_voice::generate_silent_sample;
 use bloom_hearing_voice::list_profiles;
 use bloom_hearing_voice::prepare_mutation_repo;
 use bloom_hearing_voice::record_post_edit_sync;
@@ -178,6 +178,18 @@ fn handle_capture(
     args: CaptureArgs,
 ) -> CommandOutput {
     let speaker = normalize_speaker_slug(&args.speaker);
+    if let Some(seconds) = args.seconds
+        && seconds <= 0
+    {
+        let failure = ContractFailure::usage(CODE_INPUT_INVALID, "--seconds must be positive");
+        return emit_failure(run, format, failure);
+    }
+    if let Some(sample_rate) = args.sample_rate
+        && sample_rate <= 0
+    {
+        let failure = ContractFailure::usage(CODE_INPUT_INVALID, "--sample-rate must be positive");
+        return emit_failure(run, format, failure);
+    }
     let repo_context = match prepare_mutation_repo(loaded, &commands.git_command) {
         Ok(repo_context) => repo_context,
         Err(error) => return emit_sync_failure(run, format, error),
@@ -188,14 +200,21 @@ fn handle_capture(
     let sample_rate = args
         .sample_rate
         .unwrap_or(loaded.raw.voices.default_sample_rate_hz);
-    let (profile, sample, action_result) =
-        match generate_silent_sample(&loaded.paths.profiles_dir, &speaker, seconds, sample_rate) {
-            Ok(result) => result,
-            Err(error) => {
-                let failure = ContractFailure::runtime(CODE_INPUT_INVALID, error.to_string());
-                return emit_failure(run, format, failure);
-            }
-        };
+    let (profile, sample, action_result) = match capture_sample(
+        &loaded.paths.profiles_dir,
+        &commands.ffmpeg_command,
+        &commands.os_name,
+        &speaker,
+        seconds,
+        sample_rate,
+        args.device.as_deref(),
+    ) {
+        Ok(result) => result,
+        Err(error) => {
+            let failure = ContractFailure::runtime(CODE_INPUT_INVALID, error.to_string());
+            return emit_failure(run, format, failure);
+        }
+    };
     let repo_sync = match record_post_edit_sync(&repo_context, "capture", &speaker) {
         Ok(outcome) => outcome.status,
         Err(error) => return emit_sync_failure(run, format, error),

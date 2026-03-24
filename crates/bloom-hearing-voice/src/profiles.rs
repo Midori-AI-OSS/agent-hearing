@@ -1,7 +1,7 @@
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
@@ -183,12 +183,21 @@ pub fn store_added_sample(
     ))
 }
 
-pub fn generate_silent_sample(
+pub fn capture_sample(
     profiles_dir: &Path,
+    ffmpeg_command: &str,
+    os_name: &str,
     speaker_slug: &str,
     seconds: i64,
     sample_rate_hz: i64,
+    device: Option<&str>,
 ) -> Result<(SpeakerProfile, SampleSummary, ManageVoiceActionResult)> {
+    if seconds <= 0 {
+        anyhow::bail!("capture seconds must be positive")
+    }
+    if sample_rate_hz <= 0 {
+        anyhow::bail!("capture sample rate must be positive")
+    }
     let mut profile = if profile_path(profiles_dir, speaker_slug).exists() {
         load_profile(profiles_dir, speaker_slug)?
     } else {
@@ -203,7 +212,14 @@ pub fn generate_silent_sample(
     fs::create_dir_all(samples_dir(profiles_dir, speaker_slug)).with_context(|| {
         format!("failed to create sample directory for speaker `{speaker_slug}`")
     })?;
-    write_silent_wav(&destination, seconds, sample_rate_hz)?;
+    capture_to_wav(
+        ffmpeg_command,
+        os_name,
+        device,
+        seconds,
+        sample_rate_hz,
+        &destination,
+    )?;
     let summary = SampleSummary {
         sample_id: sample_id.clone(),
         file_name: destination
@@ -265,27 +281,137 @@ pub fn remove_sample(
     ))
 }
 
-fn write_silent_wav(path: &Path, seconds: i64, sample_rate_hz: i64) -> Result<()> {
-    let sample_count = seconds.saturating_mul(sample_rate_hz);
-    let data_bytes = sample_count.saturating_mul(2);
-    let riff_size = 36 + data_bytes;
-    let byte_rate = sample_rate_hz.saturating_mul(2);
-    let mut file = fs::File::create(path)
-        .with_context(|| format!("failed to create wav file: {}", path.display()))?;
-    file.write_all(b"RIFF")?;
-    file.write_all(&(riff_size as u32).to_le_bytes())?;
-    file.write_all(b"WAVEfmt ")?;
-    file.write_all(&16_u32.to_le_bytes())?;
-    file.write_all(&1_u16.to_le_bytes())?;
-    file.write_all(&1_u16.to_le_bytes())?;
-    file.write_all(&(sample_rate_hz as u32).to_le_bytes())?;
-    file.write_all(&(byte_rate as u32).to_le_bytes())?;
-    file.write_all(&2_u16.to_le_bytes())?;
-    file.write_all(&16_u16.to_le_bytes())?;
-    file.write_all(b"data")?;
-    file.write_all(&(data_bytes as u32).to_le_bytes())?;
-    file.write_all(&vec![0_u8; data_bytes as usize])?;
+fn capture_to_wav(
+    ffmpeg_command: &str,
+    os_name: &str,
+    device: Option<&str>,
+    seconds: i64,
+    sample_rate_hz: i64,
+    output_path: &Path,
+) -> Result<()> {
+    let plan = resolve_capture_plan(os_name, device)?;
+    let seconds_text = seconds.to_string();
+    let sample_rate_text = sample_rate_hz.to_string();
+    let output_path_text = output_path.to_string_lossy().to_string();
+    let mut command = Command::new(ffmpeg_command);
+    command.args([
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        plan.input_format.as_str(),
+    ]);
+    if plan.use_input_sample_rate {
+        command.args(["-sample_rate", &sample_rate_text]);
+    }
+    command.args([
+        "-t",
+        &seconds_text,
+        "-i",
+        &plan.input_name,
+        "-ac",
+        "1",
+        "-ar",
+        &sample_rate_text,
+        "-acodec",
+        "pcm_s16le",
+        &output_path_text,
+    ]);
+    let output = command
+        .output()
+        .with_context(|| format!("failed to execute `{ffmpeg_command}` for voice capture"))?;
+    if !output.status.success() {
+        let _ = fs::remove_file(output_path);
+        anyhow::bail!(
+            "ffmpeg capture failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+    }
+    if !output_path.exists() {
+        anyhow::bail!(
+            "ffmpeg capture did not produce output: {}",
+            output_path.display()
+        )
+    }
     Ok(())
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct CapturePlan {
+    input_format: String,
+    input_name: String,
+    use_input_sample_rate: bool,
+}
+
+fn resolve_capture_plan(os_name: &str, device: Option<&str>) -> Result<CapturePlan> {
+    match os_name {
+        "linux" => Ok(resolve_linux_capture_plan(device)),
+        "macos" => Ok(resolve_macos_capture_plan(device)),
+        _ => anyhow::bail!("unsupported capture platform: {os_name}"),
+    }
+}
+
+fn resolve_linux_capture_plan(device: Option<&str>) -> CapturePlan {
+    let trimmed = device.unwrap_or_default().trim();
+    if trimmed.is_empty() {
+        return CapturePlan {
+            input_format: "pulse".to_string(),
+            input_name: "default".to_string(),
+            use_input_sample_rate: true,
+        };
+    }
+    if let Some(input_name) = trimmed.strip_prefix("alsa:") {
+        return linux_capture_plan("alsa", input_name);
+    }
+    if let Some(input_name) = trimmed.strip_prefix("pulse:") {
+        return linux_capture_plan("pulse", input_name);
+    }
+    if looks_like_alsa_device(trimmed) {
+        return linux_capture_plan("alsa", trimmed);
+    }
+    linux_capture_plan("pulse", trimmed)
+}
+
+fn linux_capture_plan(input_format: &str, input_name: &str) -> CapturePlan {
+    CapturePlan {
+        input_format: input_format.to_string(),
+        input_name: input_name.trim().to_string(),
+        use_input_sample_rate: true,
+    }
+}
+
+fn resolve_macos_capture_plan(device: Option<&str>) -> CapturePlan {
+    let trimmed = device.unwrap_or("default").trim();
+    let input_name = if trimmed.is_empty() || trimmed == "default" {
+        ":default".to_string()
+    } else if let Some(value) = trimmed.strip_prefix("avfoundation:") {
+        format!(":{}", value.trim())
+    } else if trimmed.starts_with(':') {
+        trimmed.to_string()
+    } else {
+        format!(":{trimmed}")
+    };
+    CapturePlan {
+        input_format: "avfoundation".to_string(),
+        input_name,
+        use_input_sample_rate: false,
+    }
+}
+
+fn looks_like_alsa_device(value: &str) -> bool {
+    [
+        "hw:",
+        "plughw:",
+        "sysdefault:",
+        "front:",
+        "surround",
+        "iec958:",
+        "dmix:",
+        "dsnoop:",
+    ]
+    .iter()
+    .any(|prefix| value.starts_with(prefix))
 }
 
 fn generate_sample_id(speaker_slug: &str) -> String {
@@ -303,11 +429,12 @@ fn current_unix_timestamp() -> i64 {
 mod tests {
     use std::fs;
 
+    use super::capture_sample;
     use super::ensure_profile;
-    use super::generate_silent_sample;
     use super::list_profiles;
     use super::load_profile;
     use super::remove_sample;
+    use super::resolve_capture_plan;
 
     #[test]
     fn profile_lifecycle_round_trip_works() {
@@ -316,8 +443,37 @@ mod tests {
         fs::create_dir_all(&profiles_dir).expect("profiles dir");
         let (_profile, ensure_result) =
             ensure_profile(&profiles_dir, "henry", "Henry").expect("ensure profile");
-        let (_profile, sample, capture_result) =
-            generate_silent_sample(&profiles_dir, "henry", 1, 16000).expect("capture sample");
+        let fake_ffmpeg = temp_dir.path().join("fake-ffmpeg.sh");
+        fs::write(
+            &fake_ffmpeg,
+            r#"#!/bin/sh
+out=""
+for arg in "$@"; do
+  out="$arg"
+done
+printf 'RIFFdemo' > "$out"
+"#,
+        )
+        .expect("write fake ffmpeg");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = fs::metadata(&fake_ffmpeg)
+                .expect("ffmpeg metadata")
+                .permissions();
+            permissions.set_mode(0o755);
+            fs::set_permissions(&fake_ffmpeg, permissions).expect("set ffmpeg permissions");
+        }
+        let (_profile, sample, capture_result) = capture_sample(
+            &profiles_dir,
+            &fake_ffmpeg.to_string_lossy(),
+            "linux",
+            "henry",
+            1,
+            16000,
+            Some("pulse:default"),
+        )
+        .expect("capture sample");
         let profile = load_profile(&profiles_dir, "henry").expect("load profile");
         let (profile_after_remove, remove_result) =
             remove_sample(&profiles_dir, "henry", &sample.sample_id).expect("remove sample");
@@ -328,5 +484,33 @@ mod tests {
         assert!(remove_result.updated);
         assert!(profile_after_remove.samples.is_empty());
         assert_eq!(listed.len(), 1);
+    }
+
+    #[test]
+    fn capture_plan_tracks_linux_and_macos_devices() {
+        assert_eq!(
+            resolve_capture_plan("linux", Some("hw:1,0"))
+                .expect("linux plan")
+                .input_format,
+            "alsa"
+        );
+        assert_eq!(
+            resolve_capture_plan("linux", Some("pulse:mic-a"))
+                .expect("pulse plan")
+                .input_name,
+            "mic-a"
+        );
+        assert_eq!(
+            resolve_capture_plan("macos", None)
+                .expect("mac plan")
+                .input_name,
+            ":default"
+        );
+        assert_eq!(
+            resolve_capture_plan("macos", Some("Built-in Microphone"))
+                .expect("named mac plan")
+                .input_name,
+            ":Built-in Microphone"
+        );
     }
 }

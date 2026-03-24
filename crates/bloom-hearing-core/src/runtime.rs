@@ -30,6 +30,7 @@ pub struct ExternalCommands {
     pub ffprobe_command: String,
     pub git_command: String,
     pub opencode_command: String,
+    pub python_command: String,
     pub os_name: String,
 }
 
@@ -40,6 +41,7 @@ impl Default for ExternalCommands {
             ffprobe_command: "ffprobe".to_string(),
             git_command: "git".to_string(),
             opencode_command: "opencode".to_string(),
+            python_command: "python3".to_string(),
             os_name: env::consts::OS.to_string(),
         }
     }

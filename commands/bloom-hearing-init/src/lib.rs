@@ -324,6 +324,7 @@ mod tests {
             ffprobe_command: "/bin/sh".to_string(),
             git_command: "/bin/sh".to_string(),
             opencode_command: "/bin/sh".to_string(),
+            python_command: "/bin/sh".to_string(),
             os_name: "linux".to_string(),
         };
         let output = run_with_dependencies(
@@ -350,6 +351,7 @@ mod tests {
             ffprobe_command: "missing-ffprobe".to_string(),
             git_command: "missing-git".to_string(),
             opencode_command: "missing-opencode".to_string(),
+            python_command: "missing-python".to_string(),
             os_name: "windows".to_string(),
         };
         let output = run_with_dependencies(

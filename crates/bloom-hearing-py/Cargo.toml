@@ -9,6 +9,7 @@ name = "bloom_hearing_py"
 crate-type = ["cdylib"]
 
 [dependencies]
+bloom-hearing-core = { path = "../bloom-hearing-core" }
 bloom-hearing-init = { path = "../../commands/bloom-hearing-init" }
 bloom-hearing-manage-voice = { path = "../../commands/bloom-hearing-manage-voice" }
 bloom-hearing-qa = { path = "../../commands/bloom-hearing-qa" }

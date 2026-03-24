@@ -56,6 +56,8 @@
 ### Passes E to Z - Hardening and Expansion
 
 - Continue in incremental passes for test coverage, refactors, performance, ergonomics, and contract hardening.
+- Add a PixelArch test container track for reproducible validation; until that is ready, host-based execution is allowed.
+- Ensure the program fully adheres to reusability rules, is optimized, and meets all planning-file requirements before each pass is accepted.
 - Every pass must include an internal grading step where the worker spawns an evaluator sub-agent (for example `clarity-checker`) and receives a score out of 1000.
 - Grading weights:
   - planning file conformance = 2x weight
@@ -86,6 +88,7 @@
 ## Risks and Mitigations
 
 - Spec drift -> enforce per-pass acceptance replay and grading archive.
+- Environment drift between machines -> prioritize PixelArch containerization track and keep host preflight checks active until container is ready.
 - Crate sprawl -> enforce shared reusable crates and clear ownership boundaries.
 - Prompt maintenance drift -> centralize prompt JSON in `prompts` crate with tests.
 - Linux/macOS parity gaps -> run both platform checks before pass completion.

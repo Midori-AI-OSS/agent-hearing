@@ -1,6 +1,6 @@
 # Midori AI Bloom Hearing
 
-Source-first hearing pipeline runner built from the repository contract in `.agents/plans/hearing-tools-spec.md`.
+Hearing skill runner.
 
 ## Source-First Usage
 
@@ -13,7 +13,6 @@ uvx --from "git+https://github.com/<org>/agent-hearing" bloom-hearing init --for
 Local development uses `uv` + `maturin` + `PyO3` + `cargo`:
 
 ```bash
-uv sync
 uv run maturin develop
 uv run bloom-hearing --version
 ```
@@ -30,6 +29,3 @@ uv run bloom-hearing --version
 ## Configuration Contract
 
 - Config path: `~/.midoriai/bloom-hearing/config.toml`
-- Missing config bootstraps defaults and continues.
-- LRM-backed review and QA use `opencode` only.
-- Mutating `manage-voice` actions auto-sync as `pull -> edit -> commit -> push` when `voice_repo` is configured.
