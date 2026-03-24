@@ -3,7 +3,7 @@
 ## What I changed
 
 - Edited only `~/.midoriai/bloom-hearing/config.toml`.
-- Kept `lrm.provider = "opencode"`.
+- Kept `lrm.provider = "opencode"` (backend CLI selector, not a model-family restriction).
 - Updated:
 - `lrm.review_model = "github-copilot/gpt-5.4-mini"`
 - `lrm.qa_model = "github-copilot/gpt-5.4-mini"`
@@ -39,9 +39,8 @@ Commands and exits:
 
 5. True-xhigh inside the current pipeline path is still not provable from run artifacts.
 - Review/QA outputs do not include variant-used metadata.
-- Resolver capability check currently queries `opencode models opencode --verbose`, while `gpt-5.4-mini` appears under `github-copilot` provider listing.
-- `opencode models opencode --verbose` did not show `gpt-5.4-mini`.
-- `opencode models github-copilot --verbose` showed `gpt-5.4-mini` and `xhigh`.
+- Clarification: `lrm.provider = "opencode"` in this project means the `opencode` CLI backend is used. It does not require models to appear under an `opencode/*` namespace.
+- `opencode models github-copilot --verbose` showed `gpt-5.4-mini` and `xhigh`, and direct `opencode run --variant xhigh` succeeded.
 
 ## Feedback to implementers
 
