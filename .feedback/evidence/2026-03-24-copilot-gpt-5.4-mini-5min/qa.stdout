@@ -1,0 +1,18 @@
+{
+  "ok": false,
+  "command": "qa",
+  "meta": {
+    "schema_version": "1.0",
+    "run_id": "697da167bb8380bb",
+    "timestamp_unix": 1774359379
+  },
+  "error": {
+    "code": "RESOLUTION_SOURCE_MISSING",
+    "message": "No source found for resolution tier `high`. Rerun `transcribe --resolution high` for this input.",
+    "details": {
+      "input_fingerprint": "a7a5db07f5940ac246d54260159e4fcd580e51b16580e2a4ff36a3c41e0e4abc",
+      "requested_resolution_tier": "high"
+    }
+  },
+  "warnings": []
+}
