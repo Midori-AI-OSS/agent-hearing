@@ -1,0 +1,8 @@
+{
+  "command": "transcribe",
+  "run_id": "6adc9678c445bafb",
+  "timestamp_unix": 1774406883,
+  "input_fingerprint": "a7a5db07f5940ac246d54260159e4fcd580e51b16580e2a4ff36a3c41e0e4abc",
+  "resolution_tier": "high",
+  "asr_model": "large-v3"
+}

@@ -1,0 +1,25 @@
+{
+  "meta": {
+    "schema_version": "1.0",
+    "run_id": "d9f429ca5cdb2981",
+    "timestamp_unix": 1774407038,
+    "input_fingerprint": "a7a5db07f5940ac246d54260159e4fcd580e51b16580e2a4ff36a3c41e0e4abc",
+    "resolution_tier": "high",
+    "asr_model": "large-v3"
+  },
+  "command": "review",
+  "result": {
+    "cleanup_failures": 0,
+    "input_fingerprint": "a7a5db07f5940ac246d54260159e4fcd580e51b16580e2a4ff36a3c41e0e4abc",
+    "requested_resolution_tier": "high",
+    "resolution_selection_mode": "explicit",
+    "resolution_tier": "high",
+    "segment_count": 127,
+    "selected_resolution_tier": "high"
+  },
+  "artifacts": {
+    "cleaned_markdown": "/home/lunamidori/.midoriai/bloom-hearing/artifacts/runs/d9f429ca5cdb2981/cleaned.md",
+    "pipeline_json": "/home/lunamidori/.midoriai/bloom-hearing/artifacts/runs/d9f429ca5cdb2981/pipeline.json",
+    "review_json": "/home/lunamidori/.midoriai/bloom-hearing/artifacts/runs/d9f429ca5cdb2981/review.json"
+  }
+}

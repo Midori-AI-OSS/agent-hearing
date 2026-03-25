@@ -1,0 +1,103 @@
+Bytecode compiled 3889 files in 73ms
+{
+  "ok": true,
+  "command": "init",
+  "meta": {
+    "schema_version": "1.0",
+    "run_id": "30e7ec038f9e6edd",
+    "timestamp_unix": 1774406883
+  },
+  "result": {
+    "checks": [
+      {
+        "name": "platform",
+        "ok": true,
+        "severity": "required",
+        "message": "platform `linux` is supported"
+      },
+      {
+        "name": "config",
+        "ok": true,
+        "severity": "required",
+        "message": "config loaded from /home/lunamidori/.midoriai/bloom-hearing/config.toml"
+      },
+      {
+        "name": "writable:/home/lunamidori/.midoriai/bloom-hearing",
+        "ok": true,
+        "severity": "required",
+        "message": "managed directory is present: /home/lunamidori/.midoriai/bloom-hearing"
+      },
+      {
+        "name": "writable:/home/lunamidori/.midoriai/bloom-hearing/cache",
+        "ok": true,
+        "severity": "required",
+        "message": "managed directory is present: /home/lunamidori/.midoriai/bloom-hearing/cache"
+      },
+      {
+        "name": "writable:/home/lunamidori/.midoriai/bloom-hearing/artifacts",
+        "ok": true,
+        "severity": "required",
+        "message": "managed directory is present: /home/lunamidori/.midoriai/bloom-hearing/artifacts"
+      },
+      {
+        "name": "writable:/home/lunamidori/.midoriai/bloom-hearing/artifacts/runs",
+        "ok": true,
+        "severity": "required",
+        "message": "managed directory is present: /home/lunamidori/.midoriai/bloom-hearing/artifacts/runs"
+      },
+      {
+        "name": "writable:/home/lunamidori/.midoriai/bloom-hearing/logs",
+        "ok": true,
+        "severity": "required",
+        "message": "managed directory is present: /home/lunamidori/.midoriai/bloom-hearing/logs"
+      },
+      {
+        "name": "writable:/home/lunamidori/.midoriai/bloom-hearing/voices",
+        "ok": true,
+        "severity": "required",
+        "message": "managed directory is present: /home/lunamidori/.midoriai/bloom-hearing/voices"
+      },
+      {
+        "name": "writable:/home/lunamidori/.midoriai/bloom-hearing/voices/profiles",
+        "ok": true,
+        "severity": "required",
+        "message": "managed directory is present: /home/lunamidori/.midoriai/bloom-hearing/voices/profiles"
+      },
+      {
+        "name": "writable:/home/lunamidori/.midoriai/bloom-hearing/prompts",
+        "ok": true,
+        "severity": "required",
+        "message": "managed directory is present: /home/lunamidori/.midoriai/bloom-hearing/prompts"
+      },
+      {
+        "name": "ffmpeg",
+        "ok": true,
+        "severity": "required",
+        "message": "dependency `ffmpeg` is available"
+      },
+      {
+        "name": "ffprobe",
+        "ok": true,
+        "severity": "required",
+        "message": "dependency `ffprobe` is available"
+      },
+      {
+        "name": "opencode",
+        "ok": true,
+        "severity": "required",
+        "message": "dependency `opencode` is available"
+      },
+      {
+        "name": "git",
+        "ok": true,
+        "severity": "warning",
+        "message": "dependency `git` is available"
+      }
+    ],
+    "bootstrap_created": false
+  },
+  "artifacts": {
+    "config_path": "/home/lunamidori/.midoriai/bloom-hearing/config.toml"
+  },
+  "warnings": []
+}

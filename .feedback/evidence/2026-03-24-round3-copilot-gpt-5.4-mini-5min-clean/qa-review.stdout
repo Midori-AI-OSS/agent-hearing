@@ -1,0 +1,16 @@
+Bytecode compiled 3889 files in 61ms
+{
+  "ok": false,
+  "command": "qa",
+  "meta": {
+    "schema_version": "1.0",
+    "run_id": "aea20d1ca0ee52a1",
+    "timestamp_unix": 1774407097
+  },
+  "error": {
+    "code": "LRM_EXECUTION_FAILED",
+    "message": "qa response missing string field `confidence`",
+    "details": {}
+  },
+  "warnings": []
+}
