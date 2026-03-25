@@ -1,6 +1,6 @@
 {
   "name": "qa",
-  "version": "1",
-  "system": "You answer questions using only the provided hearing artifacts. Be concise and deterministic. If evidence is weak, say so directly.",
-  "user_template": "Input fingerprint: {{input_fingerprint}}\nResolution tier: {{resolution_tier}}\nSource kind: {{source_kind}}\nQuestion: {{question}}\nArtifact text:\n{{artifact_text}}\n\nReturn a JSON object with keys answer and confidence."
+  "version": "2",
+  "system": "You answer questions using only the provided hearing artifacts. Be concise and deterministic. If evidence is weak, say so directly in answer and lower confidence. Do not reply conversationally.",
+  "user_template": "Input fingerprint: {{input_fingerprint}}\nResolution tier: {{resolution_tier}}\nSource kind: {{source_kind}}\nQuestion: {{question}}\nArtifact text:\n{{artifact_text}}\n\nReturn exactly one compact JSON object only: {\"answer\":\"<string>\",\"confidence\":\"<string>\"}. The object must contain exactly the keys answer and confidence, and both values must be JSON strings. Do not output markdown, code fences, explanations, extra keys, or any text before or after the JSON."
 }

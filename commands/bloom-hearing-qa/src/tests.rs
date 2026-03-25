@@ -6,6 +6,7 @@ use bloom_hearing_core::ExternalCommands;
 use super::ParsedAnswer;
 use super::QA_MAX_REPAIR_RETRIES;
 use super::build_qa_repair_prompt;
+use super::parse_answer_json;
 use super::retry_qa_answer;
 use crate::run_with_dependencies;
 
@@ -63,6 +64,63 @@ fn qa_retry_repairs_with_continuation_after_contract_failure() {
 }
 
 #[test]
+fn qa_repair_prompt_includes_validation_error_and_json_only_contract() {
+    let prompt = build_qa_repair_prompt("qa response missing string field `confidence`");
+
+    assert!(
+        prompt.contains("Exact validation error: qa response missing string field `confidence`")
+    );
+    assert!(prompt.contains("output exactly one compact JSON object only"));
+    assert!(prompt.contains("{\"answer\":\"<string>\",\"confidence\":\"<string>\"}"));
+    assert!(prompt.contains("exactly two keys: `answer` and `confidence`"));
+    assert!(prompt.contains("Do not reply conversationally"));
+    assert!(
+        prompt.contains("Do not add markdown, code fences, wrappers, explanations, or extra keys")
+    );
+    assert!(prompt.contains("Do not output any text before or after the JSON object"));
+}
+
+#[test]
+fn qa_parse_rejects_extra_fields() {
+    let error = parse_answer_json(r#"{"answer":"done","confidence":"high","extra":"nope"}"#)
+        .expect_err("expected parse failure");
+
+    assert_eq!(
+        error.to_string(),
+        "qa response contains unexpected field `extra`"
+    );
+}
+
+#[test]
+fn qa_retry_fails_when_confidence_is_missing_from_first_attempt_onward() {
+    let mut responses = VecDeque::new();
+    for _ in 0..=QA_MAX_REPAIR_RETRIES {
+        responses.push_back(r#"{"answer":"still-invalid"}"#.to_string());
+    }
+    let mut calls = Vec::new();
+    let mut run_attempt = |prompt: &str, continue_session: bool| -> anyhow::Result<String> {
+        calls.push((prompt.to_string(), continue_session));
+        Ok(responses.pop_front().expect("response available"))
+    };
+
+    let error = retry_qa_answer("Initial QA prompt", &mut run_attempt).expect_err("qa failure");
+
+    assert_eq!(calls.len(), QA_MAX_REPAIR_RETRIES + 1);
+    assert_eq!(calls[0], ("Initial QA prompt".to_string(), false));
+    for (prompt, continue_session) in &calls[1..] {
+        assert_eq!(
+            prompt,
+            &build_qa_repair_prompt("qa response missing string field `confidence`")
+        );
+        assert!(*continue_session);
+    }
+    assert_eq!(
+        error.to_string(),
+        "qa response remained invalid after 6 attempts (5 retries); final validation error: qa response missing string field `confidence`; expected compact JSON object exactly like {\"answer\":\"<string>\",\"confidence\":\"<string>\"} with no extra keys or wrapper text"
+    );
+}
+
+#[test]
 fn qa_retry_fails_after_maximum_repair_attempts() {
     let mut responses = VecDeque::from([r#"{}"#.to_string()]);
     for _ in 0..QA_MAX_REPAIR_RETRIES {
@@ -94,7 +152,7 @@ fn qa_retry_fails_after_maximum_repair_attempts() {
     }
     assert_eq!(
         error.to_string(),
-        "qa response remained invalid after 6 attempts (5 retries); final validation error: qa response missing string field `confidence`"
+        "qa response remained invalid after 6 attempts (5 retries); final validation error: qa response missing string field `confidence`; expected compact JSON object exactly like {\"answer\":\"<string>\",\"confidence\":\"<string>\"} with no extra keys or wrapper text"
     );
 }
 

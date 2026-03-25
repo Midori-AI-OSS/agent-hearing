@@ -35,6 +35,7 @@ pub const COMMAND_NAME: &str = "qa";
 const QA_MAX_REPAIR_RETRIES: usize = 5;
 // Initial attempt plus the bounded repair retries above.
 const QA_MAX_TOTAL_ATTEMPTS: usize = QA_MAX_REPAIR_RETRIES + 1;
+const QA_RESPONSE_SCHEMA_EXAMPLE: &str = "{\"answer\":\"<string>\",\"confidence\":\"<string>\"}";
 
 #[derive(Parser, Debug)]
 struct Cli {
@@ -303,10 +304,11 @@ where
                 }
             }
             anyhow::bail!(
-                "qa response remained invalid after {} attempts ({} retries); final validation error: {}",
+                "qa response remained invalid after {} attempts ({} retries); final validation error: {}; expected compact JSON object exactly like {} with no extra keys or wrapper text",
                 QA_MAX_TOTAL_ATTEMPTS,
                 QA_MAX_REPAIR_RETRIES,
-                last_validation_error
+                last_validation_error,
+                QA_RESPONSE_SCHEMA_EXAMPLE
             )
         }
     }
@@ -314,17 +316,25 @@ where
 
 fn build_qa_repair_prompt(validation_error: &str) -> String {
     format!(
-        "Your previous answer failed the required QA JSON schema validation.\nExact validation error: {validation_error}\n\nReply again using continuation and return ONLY a valid JSON object with exactly these required string fields:\n{{\"answer\":\"<string>\",\"confidence\":\"<string>\"}}\n\nRules:\n- `answer` must be a JSON string\n- `confidence` must be a JSON string\n- no markdown\n- no code fences\n- no extra commentary"
+        "Your previous reply did not satisfy the QA JSON output contract.\nExact validation error: {validation_error}\n\nReply again in the same continuation and output exactly one compact JSON object only:\n{QA_RESPONSE_SCHEMA_EXAMPLE}\n\nRequired contract:\n- The top-level value must be a JSON object\n- It must contain exactly two keys: `answer` and `confidence`\n- `answer` must be a JSON string\n- `confidence` must be a JSON string\n- Do not reply conversationally\n- Do not add markdown, code fences, wrappers, explanations, or extra keys\n- Do not output any text before or after the JSON object"
     )
 }
 
 fn parse_answer_json(raw_text: &str) -> anyhow::Result<ParsedAnswer> {
     let parsed: Value = serde_json::from_str(raw_text.trim())?;
-    let answer = parsed
+    let object = parsed
+        .as_object()
+        .ok_or_else(|| anyhow::anyhow!("qa response must be a JSON object"))?;
+    for key in object.keys() {
+        if key != "answer" && key != "confidence" {
+            anyhow::bail!("qa response contains unexpected field `{key}`");
+        }
+    }
+    let answer = object
         .get("answer")
         .and_then(Value::as_str)
         .ok_or_else(|| anyhow::anyhow!("qa response missing string field `answer`"))?;
-    let confidence = parsed
+    let confidence = object
         .get("confidence")
         .and_then(Value::as_str)
         .ok_or_else(|| anyhow::anyhow!("qa response missing string field `confidence`"))?;
