@@ -1,8 +1,102 @@
+use std::collections::VecDeque;
 use std::fs;
 
 use bloom_hearing_core::ExternalCommands;
 
+use super::ParsedAnswer;
+use super::QA_MAX_REPAIR_RETRIES;
+use super::build_qa_repair_prompt;
+use super::retry_qa_answer;
 use crate::run_with_dependencies;
+
+#[test]
+fn qa_retry_accepts_first_pass_valid_json_without_continuation() {
+    let mut responses = VecDeque::from([r#"{"answer":"done","confidence":"high"}"#.to_string()]);
+    let mut calls = Vec::new();
+    let mut run_attempt = |prompt: &str, continue_session: bool| -> anyhow::Result<String> {
+        calls.push((prompt.to_string(), continue_session));
+        Ok(responses.pop_front().expect("response available"))
+    };
+
+    let answer = retry_qa_answer("Initial QA prompt", &mut run_attempt).expect("qa success");
+
+    assert_eq!(
+        answer,
+        ParsedAnswer {
+            answer: "done".to_string(),
+            confidence: "high".to_string(),
+        }
+    );
+    assert_eq!(calls, vec![("Initial QA prompt".to_string(), false)]);
+}
+
+#[test]
+fn qa_retry_repairs_with_continuation_after_contract_failure() {
+    let mut responses = VecDeque::from([
+        r#"{"answer":"done"}"#.to_string(),
+        r#"{"answer":"repaired","confidence":"medium"}"#.to_string(),
+    ]);
+    let mut calls = Vec::new();
+    let mut run_attempt = |prompt: &str, continue_session: bool| -> anyhow::Result<String> {
+        calls.push((prompt.to_string(), continue_session));
+        Ok(responses.pop_front().expect("response available"))
+    };
+
+    let answer = retry_qa_answer("Initial QA prompt", &mut run_attempt).expect("qa success");
+
+    assert_eq!(
+        answer,
+        ParsedAnswer {
+            answer: "repaired".to_string(),
+            confidence: "medium".to_string(),
+        }
+    );
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0], ("Initial QA prompt".to_string(), false));
+    assert_eq!(
+        calls[1],
+        (
+            build_qa_repair_prompt("qa response missing string field `confidence`"),
+            true,
+        )
+    );
+}
+
+#[test]
+fn qa_retry_fails_after_maximum_repair_attempts() {
+    let mut responses = VecDeque::from([r#"{}"#.to_string()]);
+    for _ in 0..QA_MAX_REPAIR_RETRIES {
+        responses.push_back(r#"{"answer":"still-invalid"}"#.to_string());
+    }
+    let mut calls = Vec::new();
+    let mut run_attempt = |prompt: &str, continue_session: bool| -> anyhow::Result<String> {
+        calls.push((prompt.to_string(), continue_session));
+        Ok(responses.pop_front().expect("response available"))
+    };
+
+    let error = retry_qa_answer("Initial QA prompt", &mut run_attempt).expect_err("qa failure");
+
+    assert_eq!(calls.len(), QA_MAX_REPAIR_RETRIES + 1);
+    assert_eq!(calls[0], ("Initial QA prompt".to_string(), false));
+    assert_eq!(
+        calls[1],
+        (
+            build_qa_repair_prompt("qa response missing string field `answer`"),
+            true,
+        )
+    );
+    for (prompt, continue_session) in &calls[2..] {
+        assert_eq!(
+            prompt,
+            &build_qa_repair_prompt("qa response missing string field `confidence`")
+        );
+        assert!(*continue_session);
+    }
+    assert_eq!(
+        error.to_string(),
+        "qa response remained invalid after 6 attempts (5 retries); final validation error: qa response missing string field `confidence`"
+    );
+}
 
 #[test]
 fn qa_auto_prefers_same_tier_review_then_artifacts() {

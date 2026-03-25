@@ -21,6 +21,7 @@ use bloom_hearing_core::sha256_file;
 use bloom_hearing_opencode::OpencodeRunRequest;
 use bloom_hearing_opencode::resolve_reasoning_variant;
 use bloom_hearing_opencode::run_prompt;
+use bloom_hearing_opencode::run_prompt_with_continuation;
 use bloom_hearing_prompts::PromptSet;
 use bloom_hearing_prompts::render_template;
 use clap::Parser;
@@ -30,6 +31,10 @@ use serde_json::Value;
 use selection::select_source;
 
 pub const COMMAND_NAME: &str = "qa";
+
+const QA_MAX_REPAIR_RETRIES: usize = 5;
+// Initial attempt plus the bounded repair retries above.
+const QA_MAX_TOTAL_ATTEMPTS: usize = QA_MAX_REPAIR_RETRIES + 1;
 
 #[derive(Parser, Debug)]
 struct Cli {
@@ -186,21 +191,14 @@ fn run_parsed(
         &loaded.raw.lrm.qa_model,
         loaded.raw.lrm.allow_xhigh_if_supported,
     );
-    let response = match run_prompt(&OpencodeRunRequest {
+    let parsed_answer = match run_qa_prompt_with_retries(&OpencodeRunRequest {
         command_path: commands.opencode_command.clone(),
         provider: loaded.raw.lrm.provider.clone(),
         model: loaded.raw.lrm.qa_model.clone(),
         prompt,
         variant,
     }) {
-        Ok(response) => response,
-        Err(error) => {
-            let failure = ContractFailure::runtime(CODE_LRM_EXECUTION_FAILED, error.to_string());
-            return emit_failure(&run, &cli.format, failure);
-        }
-    };
-    let parsed_answer = match parse_answer_json(&response.text) {
-        Ok(answer) => answer,
+        Ok(parsed_answer) => parsed_answer,
         Err(error) => {
             let failure = ContractFailure::runtime(CODE_LRM_EXECUTION_FAILED, error.to_string());
             return emit_failure(&run, &cli.format, failure);
@@ -265,10 +263,59 @@ fn run_parsed(
     emit_success(&cli.format, &envelope)
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct ParsedAnswer {
     answer: String,
     confidence: String,
+}
+
+fn run_qa_prompt_with_retries(request: &OpencodeRunRequest) -> anyhow::Result<ParsedAnswer> {
+    let mut run_attempt = |prompt: &str, continue_session: bool| -> anyhow::Result<String> {
+        let mut attempt_request = request.clone();
+        attempt_request.prompt = prompt.to_string();
+        let response = if continue_session {
+            run_prompt_with_continuation(&attempt_request, true)?
+        } else {
+            run_prompt(&attempt_request)?
+        };
+        Ok(response.text)
+    };
+    retry_qa_answer(&request.prompt, &mut run_attempt)
+}
+
+fn retry_qa_answer<F>(initial_prompt: &str, run_attempt: &mut F) -> anyhow::Result<ParsedAnswer>
+where
+    F: FnMut(&str, bool) -> anyhow::Result<String>,
+{
+    let first_response = run_attempt(initial_prompt, false)?;
+    match parse_answer_json(&first_response) {
+        Ok(answer) => Ok(answer),
+        Err(error) => {
+            let mut last_validation_error = error.to_string();
+            for _ in 0..QA_MAX_REPAIR_RETRIES {
+                let repair_prompt = build_qa_repair_prompt(&last_validation_error);
+                let repair_response = run_attempt(&repair_prompt, true)?;
+                match parse_answer_json(&repair_response) {
+                    Ok(answer) => return Ok(answer),
+                    Err(error) => {
+                        last_validation_error = error.to_string();
+                    }
+                }
+            }
+            anyhow::bail!(
+                "qa response remained invalid after {} attempts ({} retries); final validation error: {}",
+                QA_MAX_TOTAL_ATTEMPTS,
+                QA_MAX_REPAIR_RETRIES,
+                last_validation_error
+            )
+        }
+    }
+}
+
+fn build_qa_repair_prompt(validation_error: &str) -> String {
+    format!(
+        "Your previous answer failed the required QA JSON schema validation.\nExact validation error: {validation_error}\n\nReply again using continuation and return ONLY a valid JSON object with exactly these required string fields:\n{{\"answer\":\"<string>\",\"confidence\":\"<string>\"}}\n\nRules:\n- `answer` must be a JSON string\n- `confidence` must be a JSON string\n- no markdown\n- no code fences\n- no extra commentary"
+    )
 }
 
 fn parse_answer_json(raw_text: &str) -> anyhow::Result<ParsedAnswer> {

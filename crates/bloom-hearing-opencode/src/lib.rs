@@ -67,17 +67,16 @@ pub fn model_supports_xhigh(command_path: &str, provider: &str, model: &str) -> 
 }
 
 pub fn run_prompt(request: &OpencodeRunRequest) -> Result<OpencodeRunResponse> {
+    run_prompt_with_continuation(request, false)
+}
+
+pub fn run_prompt_with_continuation(
+    request: &OpencodeRunRequest,
+    continue_session: bool,
+) -> Result<OpencodeRunResponse> {
+    let arguments = build_run_arguments(request, continue_session);
     let output = Command::new(&request.command_path)
-        .args([
-            "run",
-            "--format",
-            "json",
-            "--model",
-            &request.model,
-            "--variant",
-            &request.variant,
-            &request.prompt,
-        ])
+        .args(&arguments)
         .output()
         .with_context(|| format!("failed to execute `{}`", request.command_path))?;
     if !output.status.success() {
@@ -88,15 +87,33 @@ pub fn run_prompt(request: &OpencodeRunRequest) -> Result<OpencodeRunResponse> {
     }
     let stdout =
         String::from_utf8(output.stdout).context("opencode run stdout was not valid utf-8")?;
-    let text = extract_text_response(&stdout)?;
+    let stderr =
+        String::from_utf8(output.stderr).context("opencode run stderr was not valid utf-8")?;
+    let text = extract_text_response(&stdout, &stderr)?;
     Ok(OpencodeRunResponse {
         text,
         variant_used: request.variant.clone(),
     })
 }
 
-pub fn extract_text_response(stdout: &str) -> Result<String> {
+fn build_run_arguments(request: &OpencodeRunRequest, continue_session: bool) -> Vec<String> {
+    let mut arguments = vec!["run".to_string()];
+    if continue_session {
+        arguments.push("-c".to_string());
+    }
+    arguments.push("--format".to_string());
+    arguments.push("json".to_string());
+    arguments.push("--model".to_string());
+    arguments.push(request.model.clone());
+    arguments.push("--variant".to_string());
+    arguments.push(request.variant.clone());
+    arguments.push(request.prompt.clone());
+    arguments
+}
+
+pub fn extract_text_response(stdout: &str, stderr: &str) -> Result<String> {
     let mut collected = Vec::new();
+    let mut errors = Vec::new();
     for line in stdout.lines() {
         if line.trim().is_empty() {
             continue;
@@ -107,6 +124,14 @@ pub fn extract_text_response(stdout: &str) -> Result<String> {
             .get("type")
             .and_then(Value::as_str)
             .unwrap_or_default();
+        if event_type == "error" {
+            if let Some(message) = extract_error_message(&event) {
+                errors.push(message);
+            } else {
+                errors.push(line.trim().to_string());
+            }
+            continue;
+        }
         if event_type != "text" {
             continue;
         }
@@ -119,9 +144,45 @@ pub fn extract_text_response(stdout: &str) -> Result<String> {
         }
     }
     if collected.is_empty() {
+        let stderr_summary = stderr.trim();
+        if !errors.is_empty() && !stderr_summary.is_empty() {
+            anyhow::bail!(
+                "opencode run returned error event: {}; stderr: {}",
+                errors.join(" | "),
+                stderr_summary
+            )
+        }
+        if !errors.is_empty() {
+            anyhow::bail!("opencode run returned error event: {}", errors.join(" | "))
+        }
+        if !stderr_summary.is_empty() {
+            anyhow::bail!(
+                "opencode run returned no text events; stderr: {}",
+                stderr_summary
+            )
+        }
         anyhow::bail!("opencode run returned no text events")
     }
     Ok(collected.join("\n"))
+}
+
+fn extract_error_message(event: &Value) -> Option<String> {
+    let error = event.get("error")?;
+    let name = error
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let message = error
+        .get("data")
+        .and_then(|data| data.get("message"))
+        .and_then(Value::as_str)
+        .or_else(|| error.get("message").and_then(Value::as_str));
+    match (name.is_empty(), message) {
+        (false, Some(message)) => Some(format!("{name}: {message}")),
+        (true, Some(message)) => Some(message.to_string()),
+        (false, None) => Some(name.to_string()),
+        (true, None) => serde_json::to_string(error).ok(),
+    }
 }
 
 fn parse_json_objects(raw_output: &str) -> Vec<String> {
@@ -171,6 +232,8 @@ fn parse_json_objects(raw_output: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::OpencodeRunRequest;
+    use super::build_run_arguments;
     use super::extract_text_response;
     use super::parse_json_objects;
 
@@ -186,7 +249,62 @@ mod tests {
     #[test]
     fn extracts_text_events_only() {
         let stdout = "{\"type\":\"step_start\"}\n{\"type\":\"text\",\"part\":{\"text\":\"Hello\"}}\n{\"type\":\"text\",\"part\":{\"text\":\"World\"}}\n";
-        let text = extract_text_response(stdout).expect("extract text");
+        let text = extract_text_response(stdout, "").expect("extract text");
         assert_eq!(text, "Hello\nWorld");
+    }
+
+    #[test]
+    fn reports_error_event_details_when_no_text_is_returned() {
+        let stdout = "{\"type\":\"error\",\"error\":{\"name\":\"UnknownError\",\"data\":{\"message\":\"Model not found: openai/gpt-oss-20b.\"}}}\n";
+        let error = extract_text_response(
+            stdout,
+            "ProviderModelNotFoundError: ProviderModelNotFoundError",
+        )
+        .expect_err("expected error");
+        assert_eq!(
+            error.to_string(),
+            "opencode run returned error event: UnknownError: Model not found: openai/gpt-oss-20b.; stderr: ProviderModelNotFoundError: ProviderModelNotFoundError"
+        );
+    }
+
+    #[test]
+    fn build_run_arguments_match_legacy_invocation_without_continuation() {
+        let request = OpencodeRunRequest {
+            command_path: "opencode".to_string(),
+            provider: "github-copilot".to_string(),
+            model: "github-copilot/gpt-5.4-mini".to_string(),
+            prompt: "Return JSON".to_string(),
+            variant: "high".to_string(),
+        };
+        let arguments = build_run_arguments(&request, false);
+        assert_eq!(
+            arguments,
+            vec![
+                "run".to_string(),
+                "--format".to_string(),
+                "json".to_string(),
+                "--model".to_string(),
+                "github-copilot/gpt-5.4-mini".to_string(),
+                "--variant".to_string(),
+                "high".to_string(),
+                "Return JSON".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn build_run_arguments_include_continuation_flag_for_repair_runs() {
+        let request = OpencodeRunRequest {
+            command_path: "opencode".to_string(),
+            provider: "github-copilot".to_string(),
+            model: "github-copilot/gpt-5.4-mini".to_string(),
+            prompt: "Repair the JSON".to_string(),
+            variant: "xhigh".to_string(),
+        };
+        let arguments = build_run_arguments(&request, true);
+        assert_eq!(arguments[0], "run");
+        assert_eq!(arguments[1], "-c");
+        assert_eq!(arguments[2], "--format");
+        assert_eq!(arguments.last().expect("prompt arg"), "Repair the JSON");
     }
 }
