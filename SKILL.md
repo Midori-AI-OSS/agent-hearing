@@ -1,19 +1,19 @@
 ---
-name: bloom-hearing-setup
-description: Configure and validate Bloom Hearing by confirming all high-impact setup decisions first, editing only the fixed config file, and surfacing root-cause errors.
+name: bloom-hearing-setup-and-usage
+description: Configure, validate, and run Bloom Hearing by confirming high-impact decisions first, editing only the fixed config file, and surfacing root-cause errors.
 ---
 
-# Bloom Hearing setup
+# Bloom Hearing setup and usage
 
-Use this skill for first-run setup, config repair, and operator-facing troubleshooting.
+Use this skill for first-run setup, config repair, validation runs, routine pipeline usage, and operator-facing troubleshooting.
 
 ## Non-negotiables
 
 - The config target is always `~/.midoriai/bloom-hearing/config.toml`.
 - If the file is missing, bootstrap `~/.midoriai/bloom-hearing/` and `config.toml` there, then continue.
 - Do not use env vars or invent a `--config` flag.
-- LRM-backed behavior stays on `opencode`.
-- Before any config edit, run:
+- Keep `[lrm].provider = "opencode"` as the CLI backend. This does not limit model IDs to an `opencode/*` namespace.
+- Before any config edit or model-dependent run, run:
 
 ```bash
 opencode models --verbose
@@ -37,7 +37,7 @@ Confirm all of these first:
 8. Preferred default output format: `json`, `text`, `markdown`, or `answer`.
 9. Default transcription resolution tier: `mini`, `low`, `mid`, or `high`.
 10. Whether the user wants non-default transcribe settings for `max_seconds`, chunk sizing, overlap, silence thresholds, GPU, diarization, or cache refresh.
-11. If they want those transcribe defaults persisted in config, warn that current runtime feedback shows `transcribe_defaults` may not all be honored yet; confirm they still want the config edited.
+11. If they want those transcribe defaults persisted in config, warn that current runtime feedback shows only some `transcribe_defaults` keys may be honored yet; confirm they still want the config edited.
 12. Storage path strategy: keep defaults or change `root_dir`, `cache_dir`, `artifacts_dir`, `logs_dir`, `voices_dir`, `repo_path`, or `profiles_dir`.
 13. Voice capture defaults: keep or change sample rate and capture seconds.
 14. Validation input file: absolute path.
@@ -67,7 +67,6 @@ Confirm or update these fields when they matter:
   - `schema_version`
 - `[runtime]`
   - `default_output_format`
-  - `strict_init`
 - `[lrm]`
   - `provider`
   - `review_model`
@@ -107,21 +106,34 @@ Confirm or update these fields when they matter:
   - `commit_email`
   - `commit_prefix`
 
-## Safe setup run flow
+## Setup flow
 
-- Start with `init`.
-- For first validation, use explicit `--resolution`; do not rely on implicit tier selection.
-- Recommended validation order:
-  1. `init`
-  2. `transcribe`
-  3. `review`
-  4. `qa`
-- If speaker management is in scope, use `manage-voice` and `voice-map` only after the repo and normalization strategy is confirmed.
+1. Run `opencode models --verbose`.
+2. Get the required user check-in answers before editing config or starting dependent stages.
+3. Edit only `~/.midoriai/bloom-hearing/config.toml`.
+4. Start validation with `init`.
+5. For first validation, use an absolute `--input` path and an explicit `--resolution`; do not rely on implicit tier selection.
+6. Recommended validation order:
+   1. `init`
+   2. `transcribe`
+   3. `review`
+   4. `qa`
+7. If speaker management is in scope, use `manage-voice` and `voice-map` only after the repo and normalization strategy is confirmed.
+
+## Usage flow
+
+- Use an absolute `--input` path.
+- Keep `review` and `qa` sequential when `qa` depends on review output. Do not run `qa --source review` in parallel with `review`.
+- Use `qa --source review` only after a review artifact exists for the same resolution.
+- If model IDs change, are unknown, or throw provider/model errors, rerun `opencode models --verbose` before changing config.
+- If a run uses a short window such as `--max-seconds 300`, keep that expectation isolated from full-length artifact history for the same input.
+- Do not claim variant-level auditability such as "true xhigh" unless the result payload or artifact explicitly records the variant used.
 
 ## Error remediation style
 
-- If `review` or `qa` fails with `LRM_EXECUTION_FAILED` or a message like `opencode run returned no text events`, treat that as a wrapper symptom. Surface the actual `opencode` error, especially model-not-found or provider mismatch, then rerun `opencode models --verbose` and fix `[lrm].review_model` or `[lrm].qa_model`.
-- If `qa --source review` says source is missing but extraction for the same resolution already exists, do not default to "rerun transcribe". Tell the user the review artifact is missing or review failed; fix LRM config or runtime, then rerun `review` for the same tier.
+- If `review` or `qa` fails with `LRM_EXECUTION_FAILED` or a message like `opencode run returned no text events`, treat that as a wrapper symptom. Surface the actual `opencode` error or parser message, especially model-not-found, provider mismatch, or schema complaints, then rerun `opencode models --verbose` and fix `[lrm].review_model` or `[lrm].qa_model`.
+- If `qa` fails with a schema message like `qa response missing string field \`confidence\``, treat that as a QA model or output-contract mismatch, not a transcription failure. Keep `[lrm].provider = "opencode"`, choose a QA model from `opencode models --verbose` that satisfies the current QA contract, then rerun `qa`.
+- If `qa --source review` says source is missing but extraction for the same resolution already exists, do not default to "rerun transcribe". Tell the user the review artifact is missing, still running, or review failed; wait for review completion or fix LRM config/runtime, then rerun `review` and `qa` for the same tier.
 - If `init` reports missing dependencies, name the exact missing tool or path problem: `ffmpeg`, `ffprobe`, `opencode`, `git` for repo sync, or write access under `~/.midoriai/bloom-hearing/`.
 - If repo-backed voice sync fails, say which step failed: clone, pull, auth, branch checkout, commit, or push.
 - Keep messages concrete: what failed, where, and the next command or config field to fix.

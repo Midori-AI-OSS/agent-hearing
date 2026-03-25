@@ -1,9 +1,0 @@
-ProviderModelNotFoundError: ProviderModelNotFoundError
- data: {
-  providerID: "openai",
-  modelID: "gpt-oss-20b",
-  suggestions: [],
-},
-
-      at getModel (/$bunfs/root/src/index.js:185937:15)
-
