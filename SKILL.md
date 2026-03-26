@@ -122,6 +122,7 @@ Confirm or update these fields when they matter:
 
 ## Usage flow
 
+- When the caller agent is orchestrating usage steps, prefer sub-agents to run `init`, `transcribe`, `review`, and `qa`, then report concise pass/fail details back to the caller agent.
 - Use an absolute `--input` path.
 - Keep `review` and `qa` sequential when `qa` depends on review output. Do not run `qa --source review` in parallel with `review`.
 - Use `qa --source review` only after a review artifact exists for the same resolution.
@@ -132,7 +133,7 @@ Confirm or update these fields when they matter:
 ## Error remediation style
 
 - If `review` or `qa` fails with `LRM_EXECUTION_FAILED` or a message like `opencode run returned no text events`, treat that as a wrapper symptom. Surface the actual `opencode` error or parser message, especially model-not-found, provider mismatch, or schema complaints, then rerun `opencode models --verbose` and fix `[lrm].review_model` or `[lrm].qa_model`.
-- If `qa` fails with a schema message like `qa response missing string field \`confidence\``, treat that as a QA model or output-contract mismatch, not a transcription failure. Keep `[lrm].provider = "opencode"`, choose a QA model from `opencode models --verbose` that satisfies the current QA contract, then rerun `qa`.
+- If `qa` fails with a schema message like `qa response missing string field \`confidence\``, treat that as a QA model or output-contract mismatch, not a transcription failure. Keep `[lrm].provider = "opencode"`, choose a QA model from `opencode models --verbose` that satisfies the current QA contract, then rerun `qa`. If the same schema failure keeps repeating after retries, the main agent must ask the user whether they want to switch to a different opencode LRM model for QA.
 - If `qa --source review` says source is missing but extraction for the same resolution already exists, do not default to "rerun transcribe". Tell the user the review artifact is missing, still running, or review failed; wait for review completion or fix LRM config/runtime, then rerun `review` and `qa` for the same tier.
 - If `init` reports missing dependencies, name the exact missing tool or path problem: `ffmpeg`, `ffprobe`, `opencode`, `git` for repo sync, or write access under `~/.midoriai/bloom-hearing/`.
 - If repo-backed voice sync fails, say which step failed: clone, pull, auth, branch checkout, commit, or push.

@@ -2,7 +2,7 @@
 
 Bloom Hearing is a source-first CLI pipeline for speech-to-artifact processing and QA.
 
-## Source-First Usage
+## Usage
 
 Run directly from git with `uvx`:
 
