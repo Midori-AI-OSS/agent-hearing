@@ -255,11 +255,11 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
     if raw.lrm.provider != "opencode" {
         anyhow::bail!("lrm.provider must be `opencode`")
     }
-    if raw.lrm.review_reasoning_target != "high" {
-        anyhow::bail!("lrm.review_reasoning_target must be `high`")
+    if raw.lrm.review_reasoning_target.trim().is_empty() {
+        anyhow::bail!("lrm.review_reasoning_target must not be empty")
     }
-    if raw.lrm.qa_reasoning_target != "high" {
-        anyhow::bail!("lrm.qa_reasoning_target must be `high`")
+    if raw.lrm.qa_reasoning_target.trim().is_empty() {
+        anyhow::bail!("lrm.qa_reasoning_target must not be empty")
     }
     let _validated_tier = ResolutionTier::from_str(&raw.transcribe_defaults.resolution_tier)
         .map_err(|error| anyhow::anyhow!(error))?;
@@ -433,6 +433,33 @@ mod tests {
                 tier,
                 "resolution_tier should round-trip for tier {tier}"
             );
+        }
+    }
+
+    #[test]
+    fn non_high_reasoning_targets_are_accepted() {
+        for (field, replacement) in [
+            (
+                "review_reasoning_target",
+                "review_reasoning_target = \"xhigh\"",
+            ),
+            (
+                "qa_reasoning_target",
+                "qa_reasoning_target = \"xhigh\"",
+            ),
+        ] {
+            let temp_dir = tempfile::tempdir().expect("temp dir");
+            let home_dir = temp_dir.path().join("home");
+            fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+            let config_path = fixed_config_path(&home_dir);
+            let original = format!("{field} = \"high\"");
+            fs::write(
+                &config_path,
+                super::default_config_contents().replace(&original, replacement),
+            )
+            .expect("write config");
+            super::load_from_path(&home_dir, &config_path)
+                .unwrap_or_else(|e| panic!("{replacement} should be accepted: {e}"));
         }
     }
 
