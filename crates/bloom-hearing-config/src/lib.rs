@@ -255,17 +255,14 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
     if raw.lrm.provider != "opencode" {
         anyhow::bail!("lrm.provider must be `opencode`")
     }
-    if raw.lrm.review_reasoning_target != "high" {
-        anyhow::bail!("lrm.review_reasoning_target must be `high`")
+    if raw.lrm.review_reasoning_target.trim().is_empty() {
+        anyhow::bail!("lrm.review_reasoning_target must not be empty")
     }
-    if raw.lrm.qa_reasoning_target != "high" {
-        anyhow::bail!("lrm.qa_reasoning_target must be `high`")
+    if raw.lrm.qa_reasoning_target.trim().is_empty() {
+        anyhow::bail!("lrm.qa_reasoning_target must not be empty")
     }
-    let configured_resolution = ResolutionTier::from_str(&raw.transcribe_defaults.resolution_tier)
+    let _validated_tier = ResolutionTier::from_str(&raw.transcribe_defaults.resolution_tier)
         .map_err(|error| anyhow::anyhow!(error))?;
-    if configured_resolution != ResolutionTier::Mid {
-        anyhow::bail!("transcribe_defaults.resolution_tier must be `mid`")
-    }
 
     let fixed_root = fixed_root_dir(home_dir);
     let fixed_cache = fixed_root.join("cache");
@@ -414,6 +411,56 @@ mod tests {
         .expect("write config");
         let error = super::load_from_path(&home_dir, &config_path).expect_err("config should fail");
         assert!(error.to_string().contains("paths.root_dir"));
+    }
+
+    #[test]
+    fn non_mid_resolution_tier_is_accepted() {
+        for tier in ["high", "low", "mini"] {
+            let temp_dir = tempfile::tempdir().expect("temp dir");
+            let home_dir = temp_dir.path().join("home");
+            fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+            let config_path = fixed_config_path(&home_dir);
+            fs::write(
+                &config_path,
+                super::default_config_contents()
+                    .replace("resolution_tier = \"mid\"", &format!("resolution_tier = \"{tier}\"")),
+            )
+            .expect("write config");
+            let loaded = super::load_from_path(&home_dir, &config_path)
+                .unwrap_or_else(|e| panic!("resolution_tier = \"{tier}\" should be accepted: {e}"));
+            assert_eq!(
+                loaded.raw.transcribe_defaults.resolution_tier,
+                tier,
+                "resolution_tier should round-trip for tier {tier}"
+            );
+        }
+    }
+
+    #[test]
+    fn non_high_reasoning_targets_are_accepted() {
+        for (field, replacement) in [
+            (
+                "review_reasoning_target",
+                "review_reasoning_target = \"xhigh\"",
+            ),
+            (
+                "qa_reasoning_target",
+                "qa_reasoning_target = \"xhigh\"",
+            ),
+        ] {
+            let temp_dir = tempfile::tempdir().expect("temp dir");
+            let home_dir = temp_dir.path().join("home");
+            fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+            let config_path = fixed_config_path(&home_dir);
+            let original = format!("{field} = \"high\"");
+            fs::write(
+                &config_path,
+                super::default_config_contents().replace(&original, replacement),
+            )
+            .expect("write config");
+            super::load_from_path(&home_dir, &config_path)
+                .unwrap_or_else(|e| panic!("{replacement} should be accepted: {e}"));
+        }
     }
 
     #[test]
