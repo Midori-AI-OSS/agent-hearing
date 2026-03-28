@@ -273,7 +273,6 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
     let fixed_runs = fixed_artifacts.join("runs");
     let fixed_logs = fixed_root.join("logs");
     let fixed_voices = fixed_root.join("voices");
-    let fixed_profiles = fixed_voices.join("profiles");
     let fixed_prompts = fixed_root.join("prompts");
     let resolved_root = expand_fixed_path(home_dir, &raw.paths.root_dir)?;
     let resolved_cache = expand_fixed_path(home_dir, &raw.paths.cache_dir)?;
@@ -281,6 +280,8 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
     let resolved_logs = expand_fixed_path(home_dir, &raw.paths.logs_dir)?;
     let resolved_voices = expand_fixed_path(home_dir, &raw.paths.voices_dir)?;
     let resolved_profiles = expand_fixed_path(home_dir, &raw.voices.profiles_dir)?;
+    // voices.profiles_dir is intentionally user-configurable so agents can point to
+    // an existing speaker library outside the default managed tree.
     let resolved_repo_path = expand_fixed_path(home_dir, &raw.voice_repo.repo_path)?;
     let resolved_prompts = expand_fixed_path(home_dir, &raw.prompts.side_load_dir)?;
     if resolved_root != fixed_root {
@@ -302,12 +303,6 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
         anyhow::bail!(
             "paths.voices_dir must resolve to {}",
             fixed_voices.display()
-        )
-    }
-    if resolved_profiles != fixed_profiles {
-        anyhow::bail!(
-            "voices.profiles_dir must resolve to {}",
-            fixed_profiles.display()
         )
     }
     if resolved_repo_path != fixed_voices {
@@ -344,7 +339,7 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
             runs_dir: fixed_runs,
             logs_dir: fixed_logs,
             voices_dir: fixed_voices,
-            profiles_dir: fixed_profiles,
+            profiles_dir: resolved_profiles,
             prompts_dir: fixed_prompts,
         },
     })
@@ -419,5 +414,26 @@ mod tests {
         .expect("write config");
         let error = super::load_from_path(&home_dir, &config_path).expect_err("config should fail");
         assert!(error.to_string().contains("paths.root_dir"));
+    }
+
+    #[test]
+    fn custom_profiles_dir_is_accepted() {
+        let temp_dir = tempfile::tempdir().expect("temp dir");
+        let home_dir = temp_dir.path().join("home");
+        let custom_profiles = temp_dir.path().join("my-speakers");
+        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+        let config_path = fixed_config_path(&home_dir);
+        let custom_path_str = custom_profiles.display().to_string();
+        fs::write(
+            &config_path,
+            super::default_config_contents().replace(
+                "profiles_dir = \"~/.midoriai/bloom-hearing/voices/profiles\"",
+                &format!("profiles_dir = \"{custom_path_str}\""),
+            ),
+        )
+        .expect("write config");
+        let loaded = super::load_from_path(&home_dir, &config_path)
+            .expect("custom profiles_dir should be accepted");
+        assert_eq!(loaded.paths.profiles_dir, custom_profiles);
     }
 }
