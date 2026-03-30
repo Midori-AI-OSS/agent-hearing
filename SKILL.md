@@ -1,6 +1,6 @@
 ---
-name: bloom-hearing-setup-and-usage
-description: Run Bloom Hearing day-to-day usage flows, route first-run/setup work to setup.md, and surface root-cause runtime errors.
+name: bloom-hearing
+description: Use Bloom Hearing for day-to-day usage and troubleshooting. For first-run setup or config work, start with setup.md.
 ---
 
 # Bloom Hearing skill
@@ -14,7 +14,7 @@ For first-run setup, config wiring, or initial validation, read `setup.md` first
 Run directly from git with `uvx`:
 
 ```bash
-uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing init --format json
+uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing
 ```
 
 ## Runtime guardrails
