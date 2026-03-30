@@ -45,6 +45,14 @@ When `qa` depends on review output, keep `review` and `qa` sequential.
 - Repo sync is enabled by repo presence, not by a separate toggle.
 - Mutating `manage-voice` actions follow `pull -> edit -> commit -> push` when repo-backed.
 
+## Storage cleanup
+
+- Safe cleanup (keeps config and voices): remove cache, logs, and artifacts from past runs.
+  ```bash
+  rm -rf ~/.midoriai/bloom-hearing/cache ~/.midoriai/bloom-hearing/logs ~/.midoriai/bloom-hearing/artifacts
+  ```
+- Keep `~/.midoriai/bloom-hearing/config.toml` and `~/.midoriai/bloom-hearing/voices` unless you intentionally want a full setup reset.
+
 ## Error remediation style
 
 - For `LRM_EXECUTION_FAILED` or `opencode run returned no text events`, surface the root `opencode` or parser error first, then re-check models with `opencode models --verbose`.
