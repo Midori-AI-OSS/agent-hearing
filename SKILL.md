@@ -1,13 +1,11 @@
 ---
 name: bloom-hearing
-description: Use Bloom Hearing for day-to-day usage and troubleshooting. For first-run setup or config work, start with setup.md.
+description: Use Bloom Hearing for day-to-day usage and troubleshooting. 
 ---
 
 # Bloom Hearing skill
 
 Use this file for ongoing usage and troubleshooting.
-
-For first-run setup, config wiring, or initial validation, read `setup.md` first.
 
 ## Usage
 
