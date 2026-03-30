@@ -185,11 +185,7 @@ fn run_parsed(
             ),
         ],
     );
-    let variant = resolve_reasoning_variant(
-        &commands.opencode_command,
-        &loaded.raw.lrm.review_model,
-        loaded.raw.lrm.allow_xhigh_if_supported,
-    );
+    let variant = resolve_reasoning_variant(&loaded.raw.lrm.review_reasoning_target);
     let response = match run_prompt(&OpencodeRunRequest {
         command_path: commands.opencode_command.clone(),
         model: loaded.raw.lrm.review_model.clone(),

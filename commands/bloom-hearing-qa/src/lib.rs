@@ -186,11 +186,7 @@ fn run_parsed(
             ("artifact_text", selection.artifact_text.clone()),
         ],
     );
-    let variant = resolve_reasoning_variant(
-        &commands.opencode_command,
-        &loaded.raw.lrm.qa_model,
-        loaded.raw.lrm.allow_xhigh_if_supported,
-    );
+    let variant = resolve_reasoning_variant(&loaded.raw.lrm.qa_reasoning_target);
     let parsed_answer = match run_qa_prompt_with_retries(&OpencodeRunRequest {
         command_path: commands.opencode_command.clone(),
         model: loaded.raw.lrm.qa_model.clone(),

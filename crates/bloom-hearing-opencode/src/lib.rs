@@ -4,14 +4,12 @@ use anyhow::Context;
 use anyhow::Result;
 use serde_json::Value;
 
-pub const OPENCODE_PROVIDER: &str = "opencode";
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpencodeRunRequest {
     pub command_path: String,
     pub model: String,
     pub prompt: String,
-    pub variant: String,
+    pub variant: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20,46 +18,12 @@ pub struct OpencodeRunResponse {
     pub variant_used: String,
 }
 
-pub fn resolve_reasoning_variant(
-    command_path: &str,
-    model: &str,
-    allow_xhigh_if_supported: bool,
-) -> String {
-    if allow_xhigh_if_supported && model_supports_xhigh(command_path, model).unwrap_or(false) {
-        return "xhigh".to_string();
+pub fn resolve_reasoning_variant(reasoning_target: &str) -> Option<String> {
+    let trimmed = reasoning_target.trim();
+    if trimmed.is_empty() {
+        return None;
     }
-    "high".to_string()
-}
-
-pub fn model_supports_xhigh(command_path: &str, model: &str) -> Result<bool> {
-    let output = Command::new(command_path)
-        .args(["models", "--verbose"])
-        .output()
-        .with_context(|| format!("failed to execute `{command_path} models --verbose`"))?;
-    if !output.status.success() {
-        anyhow::bail!(
-            "opencode models command failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-    }
-    let stdout =
-        String::from_utf8(output.stdout).context("opencode models stdout was not valid utf-8")?;
-    let requested_id = model.split('/').next_back().unwrap_or(model);
-    for object in parse_json_objects(&stdout) {
-        let value: Value =
-            serde_json::from_str(&object).context("failed to parse opencode models object")?;
-        let model_id = value.get("id").and_then(Value::as_str).unwrap_or_default();
-        if model_id != requested_id {
-            continue;
-        }
-        let supports = value
-            .get("variants")
-            .and_then(Value::as_object)
-            .map(|variants| variants.contains_key("xhigh"))
-            .unwrap_or(false);
-        return Ok(supports);
-    }
-    Ok(false)
+    Some(trimmed.to_string())
 }
 
 pub fn run_prompt(request: &OpencodeRunRequest) -> Result<OpencodeRunResponse> {
@@ -70,6 +34,27 @@ pub fn run_prompt_with_continuation(
     request: &OpencodeRunRequest,
     continue_session: bool,
 ) -> Result<OpencodeRunResponse> {
+    match run_prompt_once(request, continue_session) {
+        Ok(response) => Ok(response),
+        Err(primary_error) => {
+            if request.variant.is_none() {
+                return Err(primary_error);
+            }
+            let mut fallback_request = request.clone();
+            fallback_request.variant = None;
+            match run_prompt_once(&fallback_request, continue_session) {
+                Ok(response) => Ok(response),
+                Err(fallback_error) => anyhow::bail!(
+                    "opencode run failed with configured variant, and provider-default retry failed; primary: {}; fallback: {}",
+                    primary_error,
+                    fallback_error
+                ),
+            }
+        }
+    }
+}
+
+fn run_prompt_once(request: &OpencodeRunRequest, continue_session: bool) -> Result<OpencodeRunResponse> {
     let arguments = build_run_arguments(request, continue_session);
     let output = Command::new(&request.command_path)
         .args(&arguments)
@@ -88,7 +73,10 @@ pub fn run_prompt_with_continuation(
     let text = extract_text_response(&stdout, &stderr)?;
     Ok(OpencodeRunResponse {
         text,
-        variant_used: request.variant.clone(),
+        variant_used: request
+            .variant
+            .clone()
+            .unwrap_or_else(|| "provider-default".to_string()),
     })
 }
 
@@ -101,8 +89,10 @@ fn build_run_arguments(request: &OpencodeRunRequest, continue_session: bool) -> 
     arguments.push("json".to_string());
     arguments.push("--model".to_string());
     arguments.push(request.model.clone());
-    arguments.push("--variant".to_string());
-    arguments.push(request.variant.clone());
+    if let Some(variant) = request.variant.as_ref() {
+        arguments.push("--variant".to_string());
+        arguments.push(variant.clone());
+    }
     arguments.push(request.prompt.clone());
     arguments
 }
@@ -181,66 +171,12 @@ fn extract_error_message(event: &Value) -> Option<String> {
     }
 }
 
-fn parse_json_objects(raw_output: &str) -> Vec<String> {
-    let mut objects = Vec::new();
-    let mut depth = 0_i32;
-    let mut start_index = None;
-    let mut in_string = false;
-    let mut escaped = false;
-    for (index, character) in raw_output.char_indices() {
-        if in_string {
-            if escaped {
-                escaped = false;
-                continue;
-            }
-            if character == '\\' {
-                escaped = true;
-                continue;
-            }
-            if character == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        if character == '"' {
-            in_string = true;
-            continue;
-        }
-        if character == '{' {
-            if depth == 0 {
-                start_index = Some(index);
-            }
-            depth += 1;
-            continue;
-        }
-        if character == '}' {
-            depth -= 1;
-            if depth == 0 {
-                if let Some(start) = start_index {
-                    objects.push(raw_output[start..=index].to_string());
-                }
-                start_index = None;
-            }
-        }
-    }
-    objects
-}
-
 #[cfg(test)]
 mod tests {
     use super::OpencodeRunRequest;
     use super::build_run_arguments;
     use super::extract_text_response;
-    use super::parse_json_objects;
-
-    #[test]
-    fn parses_model_objects_from_verbose_output() {
-        let output = "openai/gpt-5.4\n{\n  \"id\": \"gpt-5.4\",\n  \"variants\": {\n    \"high\": {},\n    \"xhigh\": {}\n  }\n}\nopenai/gpt-5-codex\n{\n  \"id\": \"gpt-5-codex\",\n  \"variants\": {\n    \"high\": {}\n  }\n}\n";
-        let objects = parse_json_objects(output);
-        assert_eq!(objects.len(), 2);
-        assert!(objects[0].contains("gpt-5.4"));
-        assert!(objects[1].contains("gpt-5-codex"));
-    }
+    use super::resolve_reasoning_variant;
 
     #[test]
     fn extracts_text_events_only() {
@@ -269,7 +205,7 @@ mod tests {
             command_path: "opencode".to_string(),
             model: "github-copilot/gpt-5.4-mini".to_string(),
             prompt: "Return JSON".to_string(),
-            variant: "high".to_string(),
+            variant: Some("high".to_string()),
         };
         let arguments = build_run_arguments(&request, false);
         assert_eq!(
@@ -293,12 +229,34 @@ mod tests {
             command_path: "opencode".to_string(),
             model: "github-copilot/gpt-5.4-mini".to_string(),
             prompt: "Repair the JSON".to_string(),
-            variant: "xhigh".to_string(),
+            variant: Some("xhigh".to_string()),
         };
         let arguments = build_run_arguments(&request, true);
         assert_eq!(arguments[0], "run");
         assert_eq!(arguments[1], "-c");
         assert_eq!(arguments[2], "--format");
         assert_eq!(arguments.last().expect("prompt arg"), "Repair the JSON");
+    }
+
+    #[test]
+    fn build_run_arguments_omit_variant_when_provider_default_is_requested() {
+        let request = OpencodeRunRequest {
+            command_path: "opencode".to_string(),
+            model: "github-copilot/gpt-5.4-mini".to_string(),
+            prompt: "Use default reasoning".to_string(),
+            variant: None,
+        };
+        let arguments = build_run_arguments(&request, false);
+        assert!(!arguments.contains(&"--variant".to_string()));
+    }
+
+    #[test]
+    fn resolve_reasoning_variant_treats_empty_as_provider_default() {
+        assert_eq!(resolve_reasoning_variant(""), None);
+        assert_eq!(resolve_reasoning_variant("   "), None);
+        assert_eq!(
+            resolve_reasoning_variant("xhigh"),
+            Some("xhigh".to_string())
+        );
     }
 }

@@ -24,7 +24,6 @@ review_model = "openai/gpt-oss-20b"
 qa_model = "openai/gpt-oss-120b"
 review_reasoning_target = "high"
 qa_reasoning_target = "high"
-allow_xhigh_if_supported = true
 review_timeout_sec = 20000
 qa_timeout_sec = 20000
 
@@ -128,7 +127,6 @@ pub struct LrmConfig {
     pub qa_model: String,
     pub review_reasoning_target: String,
     pub qa_reasoning_target: String,
-    pub allow_xhigh_if_supported: bool,
     pub review_timeout_sec: i64,
     pub qa_timeout_sec: i64,
 }
@@ -237,7 +235,7 @@ pub fn bootstrap_and_load_from_home(home_dir: &Path) -> Result<(LoadedConfig, bo
 pub fn load_from_path(home_dir: &Path, config_path: &Path) -> Result<LoadedConfig> {
     let mut contents = fs::read_to_string(config_path)
         .with_context(|| format!("failed to read config file: {}", config_path.display()))?;
-    let (sanitized_contents, removed_provider) = strip_lrm_provider_from_contents(&contents);
+    let (sanitized_contents, removed_provider) = strip_lrm_legacy_fields_from_contents(&contents);
     if removed_provider {
         fs::write(config_path, &sanitized_contents)
             .with_context(|| format!("failed to rewrite config file: {}", config_path.display()))?;
@@ -255,12 +253,6 @@ pub fn config_failure(error: anyhow::Error) -> ContractFailure {
 fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Result<LoadedConfig> {
     if raw.schema_version != CONFIG_SCHEMA_VERSION {
         anyhow::bail!("schema_version must be `{CONFIG_SCHEMA_VERSION}`")
-    }
-    if raw.lrm.review_reasoning_target.trim().is_empty() {
-        anyhow::bail!("lrm.review_reasoning_target must not be empty")
-    }
-    if raw.lrm.qa_reasoning_target.trim().is_empty() {
-        anyhow::bail!("lrm.qa_reasoning_target must not be empty")
     }
     let _validated_tier = ResolutionTier::from_str(&raw.transcribe_defaults.resolution_tier)
         .map_err(|error| anyhow::anyhow!(error))?;
@@ -375,7 +367,7 @@ fn optional_fixed_path(home_dir: &Path, value: &str) -> Result<Option<PathBuf>> 
     Ok(Some(expand_fixed_path(home_dir, value)?))
 }
 
-fn strip_lrm_provider_from_contents(contents: &str) -> (String, bool) {
+fn strip_lrm_legacy_fields_from_contents(contents: &str) -> (String, bool) {
     let mut lines = Vec::new();
     let mut in_lrm_section = false;
     let mut removed_provider = false;
@@ -387,7 +379,7 @@ fn strip_lrm_provider_from_contents(contents: &str) -> (String, bool) {
             lines.push(line);
             continue;
         }
-        if in_lrm_section && is_provider_assignment_line(trimmed) {
+        if in_lrm_section && is_legacy_lrm_assignment_line(trimmed) {
             removed_provider = true;
             continue;
         }
@@ -400,7 +392,7 @@ fn strip_lrm_provider_from_contents(contents: &str) -> (String, bool) {
     (sanitized, removed_provider)
 }
 
-fn is_provider_assignment_line(trimmed_line: &str) -> bool {
+fn is_legacy_lrm_assignment_line(trimmed_line: &str) -> bool {
     if trimmed_line.is_empty() {
         return false;
     }
@@ -408,7 +400,8 @@ fn is_provider_assignment_line(trimmed_line: &str) -> bool {
     let Some((key, _value)) = content.split_once('=') else {
         return false;
     };
-    key.trim() == "provider"
+    let key = key.trim();
+    key == "provider" || key == "allow_xhigh_if_supported"
 }
 
 #[cfg(test)]
@@ -557,5 +550,40 @@ mod tests {
         super::load_from_path(&home_dir, &config_path).expect("config should load");
         let rewritten = fs::read_to_string(&config_path).expect("read rewritten config");
         assert!(!rewritten.contains("provider = \"custom-backend\""));
+    }
+
+    #[test]
+    fn load_strips_legacy_allow_xhigh_field() {
+        let temp_dir = tempfile::tempdir().expect("temp dir");
+        let home_dir = temp_dir.path().join("home");
+        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+        let config_path = fixed_config_path(&home_dir);
+        fs::write(
+            &config_path,
+            super::default_config_contents().replace(
+                "qa_reasoning_target = \"high\"\nreview_timeout_sec = 20000",
+                "qa_reasoning_target = \"high\"\nallow_xhigh_if_supported = false\nreview_timeout_sec = 20000",
+            ),
+        )
+        .expect("write config");
+        super::load_from_path(&home_dir, &config_path).expect("config should load");
+        let rewritten = fs::read_to_string(&config_path).expect("read rewritten config");
+        assert!(!rewritten.contains("allow_xhigh_if_supported"));
+    }
+
+    #[test]
+    fn empty_reasoning_targets_are_accepted() {
+        let temp_dir = tempfile::tempdir().expect("temp dir");
+        let home_dir = temp_dir.path().join("home");
+        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+        let config_path = fixed_config_path(&home_dir);
+        fs::write(
+            &config_path,
+            super::default_config_contents()
+                .replace("review_reasoning_target = \"high\"", "review_reasoning_target = \"\"")
+                .replace("qa_reasoning_target = \"high\"", "qa_reasoning_target = \"\""),
+        )
+        .expect("write config");
+        super::load_from_path(&home_dir, &config_path).expect("config should load");
     }
 }

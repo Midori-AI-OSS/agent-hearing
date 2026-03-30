@@ -356,7 +356,6 @@ review_model = "openai/gpt-oss-20b"
 qa_model = "openai/gpt-oss-120b"
 review_reasoning_target = "high"
 qa_reasoning_target = "high"
-allow_xhigh_if_supported = true
 review_timeout_sec = 20000
 qa_timeout_sec = 20000
 
@@ -886,9 +885,10 @@ The following scenarios MUST be fully covered in examples or runbooks:
 - Config bootstrap and invalid-config behavior:
   - Missing config MUST bootstrap and continue.
   - Invalid TOML or missing required keys MUST fail deterministically until corrected.
-- LRM high to xhigh capability fallback:
-  - With `allow_xhigh_if_supported = true`, runtime MUST use `xhigh` only when capability confirms support.
-  - If unsupported, runtime MUST stay at `high` and continue without failure.
+- LRM reasoning variant behavior:
+  - Runtime MUST treat `review_reasoning_target` and `qa_reasoning_target` as optional pass-through variants.
+  - Empty reasoning targets MUST omit `--variant` and use provider default behavior.
+  - If a run fails when `--variant` is set, runtime MUST retry once without `--variant` before returning failure.
 
 ### 12.3 Naming and Language Quality Checks
 

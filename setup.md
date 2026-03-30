@@ -27,12 +27,11 @@ Confirm these before editing config or running model-dependent stages:
 2. Review model ID from `opencode models --verbose`.
 3. QA model ID from `opencode models --verbose`.
 4. Whether review and QA should use the same model.
-5. Whether `lrm.allow_xhigh_if_supported` should stay enabled.
-6. Validation resolution tier (`mini|low|mid|high`) and whether to pass explicit `--resolution`.
-7. Validation QA source (`auto|review|artifacts`).
-8. Full-length run or short-window run (for example `--max-seconds 300`).
-9. Voice strategy: local-only or repo-backed.
-10. If repo-backed: remote URL, branch, commit identity fields, and whether clone/push should happen now.
+5. Validation resolution tier (`mini|low|mid|high`) and whether to pass explicit `--resolution`.
+6. Validation QA source (`auto|review|artifacts`).
+7. Full-length run or short-window run (for example `--max-seconds 300`).
+8. Voice strategy: local-only or repo-backed.
+9. If repo-backed: remote URL, branch, commit identity fields, and whether clone/push should happen now.
 
 ## Config Fields To Set During Setup
 
@@ -44,7 +43,6 @@ Edit `~/.midoriai/bloom-hearing/config.toml` as needed:
 - `[lrm] qa_model`
 - `[lrm] review_reasoning_target`
 - `[lrm] qa_reasoning_target`
-- `[lrm] allow_xhigh_if_supported`
 - `[lrm] review_timeout_sec`
 - `[lrm] qa_timeout_sec`
 - `[transcribe_defaults] resolution_tier`
