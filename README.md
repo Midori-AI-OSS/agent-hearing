@@ -27,7 +27,7 @@ opencode models --verbose
 
 ## Agent Skill Install Handoff
 
-to have your agent / OpenClaw / OpenCode swarm install this skill send this on over to them
+Let your `agent` / `OpenClaw` / `OpenCode` swarm install this skill for you, send this on over to them
 
 ```markdown
 TODO: Luna will fill this in.
