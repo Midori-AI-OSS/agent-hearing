@@ -7,6 +7,14 @@ description: Configure, validate, and run Bloom Hearing by confirming high-impac
 
 Use this skill for first-run setup, config repair, validation runs, routine pipeline usage, and operator-facing troubleshooting.
 
+## Usage
+
+Run directly from git with `uvx`:
+
+```bash
+uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing init --format json
+```
+
 ## Non-negotiables
 
 - The config target is always `~/.midoriai/bloom-hearing/config.toml`.
