@@ -30,7 +30,7 @@ opencode models --verbose
 Let your `agent` / `OpenClaw` / `OpenCode` swarm install this skill for you, send this on over to them
 
 ```markdown
-TODO: Luna will fill this in.
+Clone down this repo `https://github.com/Midori-AI-OSS/agent-hearing` then review your `skill-creator` skill, install this skill from the repo. Go do what `setup.md` says to do.
 ```
 
 ## Local Development

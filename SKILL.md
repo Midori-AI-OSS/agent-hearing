@@ -25,7 +25,7 @@ uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing
 - Before model-dependent stages, run `opencode models --verbose` and use listed IDs for `lrm.review_model` and `lrm.qa_model`.
 - Use absolute `--input` paths.
 
-## Day-2 usage flow
+## Usage flow
 
 1. `init`
 2. `transcribe`
