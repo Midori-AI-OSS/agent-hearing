@@ -20,7 +20,6 @@ default_output_format = "json"
 strict_init = false
 
 [lrm]
-provider = "opencode"
 review_model = "openai/gpt-oss-20b"
 qa_model = "openai/gpt-oss-120b"
 review_reasoning_target = "high"
@@ -125,7 +124,6 @@ pub struct RuntimeConfig {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct LrmConfig {
-    pub provider: String,
     pub review_model: String,
     pub qa_model: String,
     pub review_reasoning_target: String,
@@ -237,8 +235,14 @@ pub fn bootstrap_and_load_from_home(home_dir: &Path) -> Result<(LoadedConfig, bo
 }
 
 pub fn load_from_path(home_dir: &Path, config_path: &Path) -> Result<LoadedConfig> {
-    let contents = fs::read_to_string(config_path)
+    let mut contents = fs::read_to_string(config_path)
         .with_context(|| format!("failed to read config file: {}", config_path.display()))?;
+    let (sanitized_contents, removed_provider) = strip_lrm_provider_from_contents(&contents);
+    if removed_provider {
+        fs::write(config_path, &sanitized_contents)
+            .with_context(|| format!("failed to rewrite config file: {}", config_path.display()))?;
+        contents = sanitized_contents;
+    }
     let raw: AppConfig = toml::from_str(&contents)
         .with_context(|| format!("failed to parse config file: {}", config_path.display()))?;
     validate_config(home_dir, config_path, raw)
@@ -251,9 +255,6 @@ pub fn config_failure(error: anyhow::Error) -> ContractFailure {
 fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Result<LoadedConfig> {
     if raw.schema_version != CONFIG_SCHEMA_VERSION {
         anyhow::bail!("schema_version must be `{CONFIG_SCHEMA_VERSION}`")
-    }
-    if raw.lrm.provider != "opencode" {
-        anyhow::bail!("lrm.provider must be `opencode`")
     }
     if raw.lrm.review_reasoning_target.trim().is_empty() {
         anyhow::bail!("lrm.review_reasoning_target must not be empty")
@@ -374,6 +375,42 @@ fn optional_fixed_path(home_dir: &Path, value: &str) -> Result<Option<PathBuf>> 
     Ok(Some(expand_fixed_path(home_dir, value)?))
 }
 
+fn strip_lrm_provider_from_contents(contents: &str) -> (String, bool) {
+    let mut lines = Vec::new();
+    let mut in_lrm_section = false;
+    let mut removed_provider = false;
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            let section_name = trimmed.trim_start_matches('[').trim_end_matches(']').trim();
+            in_lrm_section = section_name == "lrm";
+            lines.push(line);
+            continue;
+        }
+        if in_lrm_section && is_provider_assignment_line(trimmed) {
+            removed_provider = true;
+            continue;
+        }
+        lines.push(line);
+    }
+    let mut sanitized = lines.join("\n");
+    if contents.ends_with('\n') {
+        sanitized.push('\n');
+    }
+    (sanitized, removed_provider)
+}
+
+fn is_provider_assignment_line(trimmed_line: &str) -> bool {
+    if trimmed_line.is_empty() {
+        return false;
+    }
+    let content = trimmed_line.split('#').next().unwrap_or("").trim();
+    let Some((key, _value)) = content.split_once('=') else {
+        return false;
+    };
+    key.trim() == "provider"
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -482,5 +519,43 @@ mod tests {
         let loaded = super::load_from_path(&home_dir, &config_path)
             .expect("custom profiles_dir should be accepted");
         assert_eq!(loaded.paths.profiles_dir, custom_profiles);
+    }
+
+    #[test]
+    fn load_strips_legacy_lrm_provider_field() {
+        let temp_dir = tempfile::tempdir().expect("temp dir");
+        let home_dir = temp_dir.path().join("home");
+        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+        let config_path = fixed_config_path(&home_dir);
+        fs::write(
+            &config_path,
+            super::default_config_contents().replace(
+                "[lrm]\nreview_model",
+                "[lrm]\nprovider = \"opencode\"\nreview_model",
+            ),
+        )
+        .expect("write config");
+        super::load_from_path(&home_dir, &config_path).expect("config should load");
+        let rewritten = fs::read_to_string(&config_path).expect("read rewritten config");
+        assert!(!rewritten.contains("provider = \"opencode\""));
+    }
+
+    #[test]
+    fn load_strips_non_opencode_provider_without_failing() {
+        let temp_dir = tempfile::tempdir().expect("temp dir");
+        let home_dir = temp_dir.path().join("home");
+        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+        let config_path = fixed_config_path(&home_dir);
+        fs::write(
+            &config_path,
+            super::default_config_contents().replace(
+                "[lrm]\nreview_model",
+                "[lrm]\nprovider = \"custom-backend\"\nreview_model",
+            ),
+        )
+        .expect("write config");
+        super::load_from_path(&home_dir, &config_path).expect("config should load");
+        let rewritten = fs::read_to_string(&config_path).expect("read rewritten config");
+        assert!(!rewritten.contains("provider = \"custom-backend\""));
     }
 }

@@ -41,6 +41,7 @@ The command set is exactly:
 ### 4.2 LRM Backend
 
 All LRM-backed behavior MUST use `opencode`.
+LRM provider selection is internal runtime policy and MUST NOT be a user-editable config decision.
 
 ### 4.3 Config Discovery and Bootstrap
 
@@ -351,7 +352,6 @@ default_output_format = "json"  # json | text | markdown | answer
 strict_init = false
 
 [lrm]
-provider = "opencode"
 review_model = "openai/gpt-oss-20b"
 qa_model = "openai/gpt-oss-120b"
 review_reasoning_target = "high"
@@ -394,13 +394,14 @@ commit_email = "midoriai-hearing@local"
 commit_prefix = "[manage-voice]"
 ```
 
-### 8.3.1 LRM Policy Is Config-Driven
+### 8.3.1 LRM Policy Is Fixed + Config-Driven
 
-LRM behavior MUST be configured only from TOML.
+LRM behavior uses a fixed provider and config-driven model/reasoning controls.
 
 Rules:
 
-- CLI flags MUST NOT override LRM provider, model, timeout, or reasoning policy.
+- CLI flags MUST NOT override LRM model, timeout, or reasoning policy.
+- Runtime provider is fixed to `opencode` and MUST NOT be user-configurable.
 - Reasoning target for review and qa is `high`.
 - Runtime MAY use `xhigh` only when backend capability check confirms support.
 - If backend does not support `xhigh`, runtime MUST stay at `high`.

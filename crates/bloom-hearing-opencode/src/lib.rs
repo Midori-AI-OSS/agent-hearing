@@ -4,10 +4,11 @@ use anyhow::Context;
 use anyhow::Result;
 use serde_json::Value;
 
+pub const OPENCODE_PROVIDER: &str = "opencode";
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpencodeRunRequest {
     pub command_path: String,
-    pub provider: String,
     pub model: String,
     pub prompt: String,
     pub variant: String,
@@ -21,25 +22,20 @@ pub struct OpencodeRunResponse {
 
 pub fn resolve_reasoning_variant(
     command_path: &str,
-    provider: &str,
     model: &str,
     allow_xhigh_if_supported: bool,
 ) -> String {
-    if allow_xhigh_if_supported
-        && model_supports_xhigh(command_path, provider, model).unwrap_or(false)
-    {
+    if allow_xhigh_if_supported && model_supports_xhigh(command_path, model).unwrap_or(false) {
         return "xhigh".to_string();
     }
     "high".to_string()
 }
 
-pub fn model_supports_xhigh(command_path: &str, provider: &str, model: &str) -> Result<bool> {
+pub fn model_supports_xhigh(command_path: &str, model: &str) -> Result<bool> {
     let output = Command::new(command_path)
-        .args(["models", provider, "--verbose"])
+        .args(["models", "--verbose"])
         .output()
-        .with_context(|| {
-            format!("failed to execute `{command_path} models {provider} --verbose`")
-        })?;
+        .with_context(|| format!("failed to execute `{command_path} models --verbose`"))?;
     if !output.status.success() {
         anyhow::bail!(
             "opencode models command failed: {}",
@@ -271,7 +267,6 @@ mod tests {
     fn build_run_arguments_match_legacy_invocation_without_continuation() {
         let request = OpencodeRunRequest {
             command_path: "opencode".to_string(),
-            provider: "github-copilot".to_string(),
             model: "github-copilot/gpt-5.4-mini".to_string(),
             prompt: "Return JSON".to_string(),
             variant: "high".to_string(),
@@ -296,7 +291,6 @@ mod tests {
     fn build_run_arguments_include_continuation_flag_for_repair_runs() {
         let request = OpencodeRunRequest {
             command_path: "opencode".to_string(),
-            provider: "github-copilot".to_string(),
             model: "github-copilot/gpt-5.4-mini".to_string(),
             prompt: "Repair the JSON".to_string(),
             variant: "xhigh".to_string(),

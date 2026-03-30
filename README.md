@@ -2,6 +2,10 @@
 
 Bloom Hearing is a source-first CLI pipeline for speech-to-artifact processing and QA.
 
+## Setup
+
+For first-run setup and agent onboarding, use `setup.md`.
+
 ## Usage
 
 Run directly from git with `uvx`:
@@ -19,7 +23,15 @@ uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing in
 opencode models --verbose
 ```
 
-- Keep `[lrm].provider = "opencode"` and set `review_model` and `qa_model` to IDs returned by `opencode models --verbose`.
+- Set `review_model` and `qa_model` to IDs returned by `opencode models --verbose`.
+
+## Agent Skill Install Handoff
+
+Let your `agent` / `OpenClaw` / `OpenCode` swarm install this skill send this on over to them
+
+```markdown
+TODO: Luna will fill this in.
+```
 
 ## Local Development
 

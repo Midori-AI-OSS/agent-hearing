@@ -187,13 +187,11 @@ fn run_parsed(
     );
     let variant = resolve_reasoning_variant(
         &commands.opencode_command,
-        &loaded.raw.lrm.provider,
         &loaded.raw.lrm.review_model,
         loaded.raw.lrm.allow_xhigh_if_supported,
     );
     let response = match run_prompt(&OpencodeRunRequest {
         command_path: commands.opencode_command.clone(),
-        provider: loaded.raw.lrm.provider.clone(),
         model: loaded.raw.lrm.review_model.clone(),
         prompt,
         variant,
