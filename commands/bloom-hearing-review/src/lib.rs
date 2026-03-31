@@ -26,6 +26,7 @@ use bloom_hearing_core::format_json_pretty;
 use bloom_hearing_core::load_extraction_artifact;
 use bloom_hearing_core::scan_extraction_artifacts;
 use bloom_hearing_core::sha256_file;
+use bloom_hearing_opencode::OpencodeError;
 use bloom_hearing_opencode::OpencodeRunRequest;
 use bloom_hearing_opencode::resolve_reasoning_variant;
 use bloom_hearing_opencode::run_prompt;
@@ -194,7 +195,7 @@ fn run_parsed(
     }) {
         Ok(response) => response,
         Err(error) => {
-            let failure = ContractFailure::runtime(CODE_LRM_EXECUTION_FAILED, error.to_string());
+            let failure = lrm_execution_failure(error);
             return emit_failure(&run, &cli.format, failure);
         }
     };
@@ -496,6 +497,14 @@ fn implicit_warning(
         ),
         details,
     }
+}
+
+fn lrm_execution_failure(error: anyhow::Error) -> ContractFailure {
+    if let Some(opencode_error) = error.downcast_ref::<OpencodeError>() {
+        return ContractFailure::runtime(CODE_LRM_EXECUTION_FAILED, opencode_error.message.clone())
+            .with_detail("opencode", opencode_error.diagnostics_value());
+    }
+    ContractFailure::runtime(CODE_LRM_EXECUTION_FAILED, error.to_string())
 }
 
 fn emit_success(

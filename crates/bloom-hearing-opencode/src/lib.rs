@@ -1,8 +1,22 @@
+mod error;
+
 use std::process::Command;
 
-use anyhow::Context;
 use anyhow::Result;
 use serde_json::Value;
+
+pub use error::OpencodeError;
+pub use error::OpencodeErrorKind;
+
+const DEFAULT_COMMAND_PATH: &str = "opencode";
+const DEFAULT_MODEL_NAME: &str = "unknown";
+const MAX_ERROR_EVENTS: usize = 4;
+const MAX_EVENT_TYPES: usize = 8;
+const MAX_SUMMARY_CHARS: usize = 240;
+const PROVIDER_DEFAULT_VARIANT: &str = "provider-default";
+
+type BoxedOpencodeError = Box<OpencodeError>;
+type InternalResult<T> = std::result::Result<T, BoxedOpencodeError>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpencodeRunRequest {
@@ -34,6 +48,14 @@ pub fn run_prompt_with_continuation(
     request: &OpencodeRunRequest,
     continue_session: bool,
 ) -> Result<OpencodeRunResponse> {
+    run_prompt_with_continuation_typed(request, continue_session)
+        .map_err(|error| anyhow::Error::new(*error))
+}
+
+fn run_prompt_with_continuation_typed(
+    request: &OpencodeRunRequest,
+    continue_session: bool,
+) -> InternalResult<OpencodeRunResponse> {
     match run_prompt_once(request, continue_session) {
         Ok(response) => Ok(response),
         Err(primary_error) => {
@@ -44,39 +66,42 @@ pub fn run_prompt_with_continuation(
             fallback_request.variant = None;
             match run_prompt_once(&fallback_request, continue_session) {
                 Ok(response) => Ok(response),
-                Err(fallback_error) => anyhow::bail!(
-                    "opencode run failed with configured variant, and provider-default retry failed; primary: {}; fallback: {}",
+                Err(fallback_error) => Err(Box::new(configured_variant_fallback_failed(
+                    request,
+                    continue_session,
                     primary_error,
-                    fallback_error
-                ),
+                    fallback_error,
+                ))),
             }
         }
     }
 }
 
-fn run_prompt_once(request: &OpencodeRunRequest, continue_session: bool) -> Result<OpencodeRunResponse> {
+fn run_prompt_once(
+    request: &OpencodeRunRequest,
+    continue_session: bool,
+) -> InternalResult<OpencodeRunResponse> {
+    let context = RunAttemptContext::from_request(request, continue_session);
     let arguments = build_run_arguments(request, continue_session);
     let output = Command::new(&request.command_path)
         .args(&arguments)
         .output()
-        .with_context(|| format!("failed to execute `{}`", request.command_path))?;
+        .map_err(|error| Box::new(launch_failed(&context, &error)))?;
     if !output.status.success() {
-        anyhow::bail!(
-            "opencode run failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
+        return Err(Box::new(non_zero_exit(
+            &context,
+            output.status.code(),
+            &String::from_utf8_lossy(&output.stderr),
+        )));
     }
-    let stdout =
-        String::from_utf8(output.stdout).context("opencode run stdout was not valid utf-8")?;
-    let stderr =
-        String::from_utf8(output.stderr).context("opencode run stderr was not valid utf-8")?;
-    let text = extract_text_response(&stdout, &stderr)?;
+    let stdout = String::from_utf8(output.stdout)
+        .map_err(|error| Box::new(invalid_utf8(&context, "stdout", &error.to_string())))?;
+    let stderr = String::from_utf8(output.stderr)
+        .map_err(|error| Box::new(invalid_utf8(&context, "stderr", &error.to_string())))?;
+    let text = extract_text_response_with_context(&stdout, &stderr, &context)?;
     Ok(OpencodeRunResponse {
         text,
-        variant_used: request
-            .variant
-            .clone()
-            .unwrap_or_else(|| "provider-default".to_string()),
+        variant_used: context.variant,
     })
 }
 
@@ -98,23 +123,43 @@ fn build_run_arguments(request: &OpencodeRunRequest, continue_session: bool) -> 
 }
 
 pub fn extract_text_response(stdout: &str, stderr: &str) -> Result<String> {
+    extract_text_response_with_context(stdout, stderr, &RunAttemptContext::for_public_extract())
+        .map_err(|error| anyhow::Error::new(*error))
+}
+
+fn extract_text_response_with_context(
+    stdout: &str,
+    stderr: &str,
+    context: &RunAttemptContext,
+) -> InternalResult<String> {
     let mut collected = Vec::new();
     let mut errors = Vec::new();
-    for line in stdout.lines() {
+    let mut observed_event_types = Vec::new();
+    let mut parsed_event_count = 0_i64;
+    for (line_index, line) in stdout.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
-        let event: Value = serde_json::from_str(line)
-            .with_context(|| format!("failed to parse opencode event line: {line}"))?;
+        let event: Value = serde_json::from_str(line).map_err(|error| {
+            Box::new(event_parse_failed(
+                context,
+                (line_index + 1) as i64,
+                parsed_event_count,
+                observed_event_types.clone(),
+                &error.to_string(),
+            ))
+        })?;
+        parsed_event_count += 1;
         let event_type = event
             .get("type")
             .and_then(Value::as_str)
             .unwrap_or_default();
+        push_unique_limited(&mut observed_event_types, event_type, MAX_EVENT_TYPES);
         if event_type == "error" {
             if let Some(message) = extract_error_message(&event) {
-                errors.push(message);
+                push_limited_summary(&mut errors, &message, MAX_ERROR_EVENTS, context);
             } else {
-                errors.push(line.trim().to_string());
+                push_limited_summary(&mut errors, line, MAX_ERROR_EVENTS, context);
             }
             continue;
         }
@@ -130,26 +175,269 @@ pub fn extract_text_response(stdout: &str, stderr: &str) -> Result<String> {
         }
     }
     if collected.is_empty() {
-        let stderr_summary = stderr.trim();
-        if !errors.is_empty() && !stderr_summary.is_empty() {
-            anyhow::bail!(
-                "opencode run returned error event: {}; stderr: {}",
-                errors.join(" | "),
-                stderr_summary
-            )
-        }
-        if !errors.is_empty() {
-            anyhow::bail!("opencode run returned error event: {}", errors.join(" | "))
-        }
-        if !stderr_summary.is_empty() {
-            anyhow::bail!(
-                "opencode run returned no text events; stderr: {}",
-                stderr_summary
-            )
-        }
-        anyhow::bail!("opencode run returned no text events")
+        return Err(Box::new(no_text_events(
+            context,
+            summarize_text_with_context(stderr, context),
+            errors,
+            observed_event_types,
+            parsed_event_count,
+        )));
     }
     Ok(collected.join("\n"))
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct RunAttemptContext {
+    command_path: String,
+    model: String,
+    configured_variant: Option<String>,
+    variant: String,
+    continue_session: bool,
+    prompt_redaction: Option<String>,
+}
+
+impl RunAttemptContext {
+    fn from_request(request: &OpencodeRunRequest, continue_session: bool) -> Self {
+        Self {
+            command_path: request.command_path.clone(),
+            model: request.model.clone(),
+            configured_variant: request.variant.clone(),
+            variant: variant_label(request.variant.as_deref()),
+            continue_session,
+            prompt_redaction: prompt_redaction(&request.prompt),
+        }
+    }
+
+    fn for_public_extract() -> Self {
+        Self {
+            command_path: DEFAULT_COMMAND_PATH.to_string(),
+            model: DEFAULT_MODEL_NAME.to_string(),
+            configured_variant: None,
+            variant: PROVIDER_DEFAULT_VARIANT.to_string(),
+            continue_session: false,
+            prompt_redaction: None,
+        }
+    }
+}
+
+fn variant_label(variant: Option<&str>) -> String {
+    variant.unwrap_or(PROVIDER_DEFAULT_VARIANT).to_string()
+}
+
+fn configured_variant_fallback_failed(
+    request: &OpencodeRunRequest,
+    continue_session: bool,
+    primary_error: BoxedOpencodeError,
+    fallback_error: BoxedOpencodeError,
+) -> OpencodeError {
+    let context = RunAttemptContext::from_request(request, continue_session);
+    let mut error = new_error(
+        OpencodeErrorKind::ConfiguredVariantFallbackFailed,
+        format!(
+            "opencode run failed with configured variant, and provider-default retry failed; primary: {}; fallback: {}",
+            primary_error, fallback_error
+        ),
+        &context,
+    );
+    error.primary = Some(primary_error);
+    error.fallback = Some(fallback_error);
+    error
+}
+
+fn launch_failed(context: &RunAttemptContext, error: &std::io::Error) -> OpencodeError {
+    let cause_summary = summarize_text_with_context(&error.to_string(), context)
+        .unwrap_or_else(|| "unknown launch error".to_string());
+    let mut opencode_error = new_error(
+        OpencodeErrorKind::LaunchFailed,
+        format!(
+            "failed to execute `{}`: {}",
+            context.command_path, cause_summary
+        ),
+        context,
+    );
+    opencode_error.cause_summary = Some(cause_summary);
+    opencode_error
+}
+
+fn non_zero_exit(
+    context: &RunAttemptContext,
+    exit_code: Option<i32>,
+    stderr: &str,
+) -> OpencodeError {
+    let stderr_summary = summarize_text_with_context(stderr, context);
+    let message = match (exit_code, stderr_summary.as_deref()) {
+        (Some(exit_code), Some(stderr_summary)) => {
+            format!("opencode run failed with exit code {exit_code}; stderr: {stderr_summary}")
+        }
+        (Some(exit_code), None) => format!("opencode run failed with exit code {exit_code}"),
+        (None, Some(stderr_summary)) => {
+            format!("opencode run failed before returning an exit code; stderr: {stderr_summary}")
+        }
+        (None, None) => "opencode run failed before returning an exit code".to_string(),
+    };
+    let mut opencode_error = new_error(OpencodeErrorKind::NonZeroExit, message, context);
+    opencode_error.exit_code = exit_code;
+    opencode_error.stderr_summary = stderr_summary;
+    opencode_error
+}
+
+fn invalid_utf8(context: &RunAttemptContext, stream: &str, cause: &str) -> OpencodeError {
+    let cause_summary =
+        summarize_text_with_context(cause, context).unwrap_or_else(|| "invalid utf-8".to_string());
+    let kind = if stream == "stdout" {
+        OpencodeErrorKind::StdoutInvalidUtf8
+    } else {
+        OpencodeErrorKind::StderrInvalidUtf8
+    };
+    let mut opencode_error = new_error(
+        kind,
+        format!("opencode run {stream} was not valid utf-8: {cause_summary}"),
+        context,
+    );
+    opencode_error.cause_summary = Some(cause_summary);
+    opencode_error.utf8_stream = Some(stream.to_string());
+    opencode_error
+}
+
+fn event_parse_failed(
+    context: &RunAttemptContext,
+    event_line_number: i64,
+    parsed_event_count: i64,
+    observed_event_types: Vec<String>,
+    cause: &str,
+) -> OpencodeError {
+    let cause_summary = summarize_text_with_context(cause, context)
+        .unwrap_or_else(|| "failed to parse event".to_string());
+    let mut opencode_error = new_error(
+        OpencodeErrorKind::EventParseFailed,
+        format!("failed to parse opencode event line {event_line_number}: {cause_summary}"),
+        context,
+    );
+    opencode_error.observed_event_types = observed_event_types;
+    opencode_error.parsed_event_count = Some(parsed_event_count);
+    opencode_error.cause_summary = Some(cause_summary);
+    opencode_error.event_line_number = Some(event_line_number);
+    opencode_error
+}
+
+fn no_text_events(
+    context: &RunAttemptContext,
+    stderr_summary: Option<String>,
+    error_events: Vec<String>,
+    observed_event_types: Vec<String>,
+    parsed_event_count: i64,
+) -> OpencodeError {
+    let message = match (error_events.is_empty(), stderr_summary.as_deref()) {
+        (false, Some(stderr_summary)) => format!(
+            "opencode run returned no text events; error events: {}; stderr: {stderr_summary}",
+            error_events.join(" | ")
+        ),
+        (false, None) => format!(
+            "opencode run returned no text events; error events: {}",
+            error_events.join(" | ")
+        ),
+        (true, Some(stderr_summary)) => {
+            format!("opencode run returned no text events; stderr: {stderr_summary}")
+        }
+        (true, None) => "opencode run returned no text events".to_string(),
+    };
+    let mut opencode_error = new_error(OpencodeErrorKind::NoTextEvents, message, context);
+    opencode_error.stderr_summary = stderr_summary;
+    opencode_error.error_events = error_events;
+    opencode_error.observed_event_types = observed_event_types;
+    opencode_error.parsed_event_count = Some(parsed_event_count);
+    opencode_error
+}
+
+fn new_error(
+    kind: OpencodeErrorKind,
+    message: String,
+    context: &RunAttemptContext,
+) -> OpencodeError {
+    OpencodeError {
+        kind,
+        message,
+        command_path: context.command_path.clone(),
+        model: context.model.clone(),
+        configured_variant: context.configured_variant.clone(),
+        variant: context.variant.clone(),
+        continue_session: context.continue_session,
+        exit_code: None,
+        stderr_summary: None,
+        error_events: Vec::new(),
+        observed_event_types: Vec::new(),
+        parsed_event_count: None,
+        cause_summary: None,
+        event_line_number: None,
+        utf8_stream: None,
+        primary: None,
+        fallback: None,
+    }
+}
+
+fn push_limited_summary(
+    values: &mut Vec<String>,
+    value: &str,
+    limit: usize,
+    context: &RunAttemptContext,
+) {
+    if values.len() >= limit {
+        return;
+    }
+    if let Some(summary) = summarize_text_with_context(value, context) {
+        values.push(summary);
+    }
+}
+
+fn push_unique_limited(values: &mut Vec<String>, value: &str, limit: usize) {
+    if value.is_empty() || values.len() >= limit || values.iter().any(|existing| existing == value)
+    {
+        return;
+    }
+    values.push(value.to_string());
+}
+
+fn summarize_text_with_context(value: &str, context: &RunAttemptContext) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = normalize_diagnostic_text(trimmed);
+    let sanitized = redact_prompt(&normalized, context.prompt_redaction.as_deref());
+    if sanitized.is_empty() {
+        return None;
+    }
+    let mut characters = sanitized.chars();
+    let summary = characters
+        .by_ref()
+        .take(MAX_SUMMARY_CHARS)
+        .collect::<String>();
+    if characters.next().is_none() {
+        return Some(summary);
+    }
+    Some(format!("{summary}..."))
+}
+
+fn prompt_redaction(prompt: &str) -> Option<String> {
+    let normalized = normalize_diagnostic_text(prompt);
+    if normalized.is_empty() {
+        return None;
+    }
+    Some(normalized)
+}
+
+fn normalize_diagnostic_text(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn redact_prompt(value: &str, prompt_redaction: Option<&str>) -> String {
+    let Some(prompt_redaction) = prompt_redaction else {
+        return value.to_string();
+    };
+    if prompt_redaction.is_empty() {
+        return value.to_string();
+    }
+    value.replace(prompt_redaction, "[REDACTED_PROMPT]")
 }
 
 fn extract_error_message(event: &Value) -> Option<String> {
@@ -172,91 +460,4 @@ fn extract_error_message(event: &Value) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::OpencodeRunRequest;
-    use super::build_run_arguments;
-    use super::extract_text_response;
-    use super::resolve_reasoning_variant;
-
-    #[test]
-    fn extracts_text_events_only() {
-        let stdout = "{\"type\":\"step_start\"}\n{\"type\":\"text\",\"part\":{\"text\":\"Hello\"}}\n{\"type\":\"text\",\"part\":{\"text\":\"World\"}}\n";
-        let text = extract_text_response(stdout, "").expect("extract text");
-        assert_eq!(text, "Hello\nWorld");
-    }
-
-    #[test]
-    fn reports_error_event_details_when_no_text_is_returned() {
-        let stdout = "{\"type\":\"error\",\"error\":{\"name\":\"UnknownError\",\"data\":{\"message\":\"Model not found: openai/gpt-oss-20b.\"}}}\n";
-        let error = extract_text_response(
-            stdout,
-            "ProviderModelNotFoundError: ProviderModelNotFoundError",
-        )
-        .expect_err("expected error");
-        assert_eq!(
-            error.to_string(),
-            "opencode run returned error event: UnknownError: Model not found: openai/gpt-oss-20b.; stderr: ProviderModelNotFoundError: ProviderModelNotFoundError"
-        );
-    }
-
-    #[test]
-    fn build_run_arguments_match_legacy_invocation_without_continuation() {
-        let request = OpencodeRunRequest {
-            command_path: "opencode".to_string(),
-            model: "github-copilot/gpt-5.4-mini".to_string(),
-            prompt: "Return JSON".to_string(),
-            variant: Some("high".to_string()),
-        };
-        let arguments = build_run_arguments(&request, false);
-        assert_eq!(
-            arguments,
-            vec![
-                "run".to_string(),
-                "--format".to_string(),
-                "json".to_string(),
-                "--model".to_string(),
-                "github-copilot/gpt-5.4-mini".to_string(),
-                "--variant".to_string(),
-                "high".to_string(),
-                "Return JSON".to_string(),
-            ]
-        );
-    }
-
-    #[test]
-    fn build_run_arguments_include_continuation_flag_for_repair_runs() {
-        let request = OpencodeRunRequest {
-            command_path: "opencode".to_string(),
-            model: "github-copilot/gpt-5.4-mini".to_string(),
-            prompt: "Repair the JSON".to_string(),
-            variant: Some("xhigh".to_string()),
-        };
-        let arguments = build_run_arguments(&request, true);
-        assert_eq!(arguments[0], "run");
-        assert_eq!(arguments[1], "-c");
-        assert_eq!(arguments[2], "--format");
-        assert_eq!(arguments.last().expect("prompt arg"), "Repair the JSON");
-    }
-
-    #[test]
-    fn build_run_arguments_omit_variant_when_provider_default_is_requested() {
-        let request = OpencodeRunRequest {
-            command_path: "opencode".to_string(),
-            model: "github-copilot/gpt-5.4-mini".to_string(),
-            prompt: "Use default reasoning".to_string(),
-            variant: None,
-        };
-        let arguments = build_run_arguments(&request, false);
-        assert!(!arguments.contains(&"--variant".to_string()));
-    }
-
-    #[test]
-    fn resolve_reasoning_variant_treats_empty_as_provider_default() {
-        assert_eq!(resolve_reasoning_variant(""), None);
-        assert_eq!(resolve_reasoning_variant("   "), None);
-        assert_eq!(
-            resolve_reasoning_variant("xhigh"),
-            Some("xhigh".to_string())
-        );
-    }
-}
+mod tests;

@@ -452,15 +452,16 @@ mod tests {
             let config_path = fixed_config_path(&home_dir);
             fs::write(
                 &config_path,
-                super::default_config_contents()
-                    .replace("resolution_tier = \"mid\"", &format!("resolution_tier = \"{tier}\"")),
+                super::default_config_contents().replace(
+                    "resolution_tier = \"mid\"",
+                    &format!("resolution_tier = \"{tier}\""),
+                ),
             )
             .expect("write config");
             let loaded = super::load_from_path(&home_dir, &config_path)
                 .unwrap_or_else(|e| panic!("resolution_tier = \"{tier}\" should be accepted: {e}"));
             assert_eq!(
-                loaded.raw.transcribe_defaults.resolution_tier,
-                tier,
+                loaded.raw.transcribe_defaults.resolution_tier, tier,
                 "resolution_tier should round-trip for tier {tier}"
             );
         }
@@ -473,10 +474,7 @@ mod tests {
                 "review_reasoning_target",
                 "review_reasoning_target = \"xhigh\"",
             ),
-            (
-                "qa_reasoning_target",
-                "qa_reasoning_target = \"xhigh\"",
-            ),
+            ("qa_reasoning_target", "qa_reasoning_target = \"xhigh\""),
         ] {
             let temp_dir = tempfile::tempdir().expect("temp dir");
             let home_dir = temp_dir.path().join("home");
@@ -580,8 +578,14 @@ mod tests {
         fs::write(
             &config_path,
             super::default_config_contents()
-                .replace("review_reasoning_target = \"high\"", "review_reasoning_target = \"\"")
-                .replace("qa_reasoning_target = \"high\"", "qa_reasoning_target = \"\""),
+                .replace(
+                    "review_reasoning_target = \"high\"",
+                    "review_reasoning_target = \"\"",
+                )
+                .replace(
+                    "qa_reasoning_target = \"high\"",
+                    "qa_reasoning_target = \"\"",
+                ),
         )
         .expect("write config");
         super::load_from_path(&home_dir, &config_path).expect("config should load");
