@@ -24,6 +24,7 @@ pub struct OpencodeRunRequest {
     pub model: String,
     pub prompt: String,
     pub variant: Option<String>,
+    pub retry_count: usize,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -56,7 +57,25 @@ fn run_prompt_with_continuation_typed(
     request: &OpencodeRunRequest,
     continue_session: bool,
 ) -> InternalResult<OpencodeRunResponse> {
-    match run_prompt_once(request, continue_session) {
+    let max_attempts = request.retry_count.saturating_add(1);
+    let mut last_error = None;
+    for attempt_number in 1..=max_attempts {
+        match run_prompt_attempt(request, continue_session, attempt_number) {
+            Ok(response) => return Ok(response),
+            Err(error) => {
+                last_error = Some(error);
+            }
+        }
+    }
+    Err(last_error.expect("opencode retry loop should always record a final error"))
+}
+
+fn run_prompt_attempt(
+    request: &OpencodeRunRequest,
+    continue_session: bool,
+    attempt_number: usize,
+) -> InternalResult<OpencodeRunResponse> {
+    match run_prompt_once(request, continue_session, attempt_number) {
         Ok(response) => Ok(response),
         Err(primary_error) => {
             if request.variant.is_none() {
@@ -64,11 +83,12 @@ fn run_prompt_with_continuation_typed(
             }
             let mut fallback_request = request.clone();
             fallback_request.variant = None;
-            match run_prompt_once(&fallback_request, continue_session) {
+            match run_prompt_once(&fallback_request, continue_session, attempt_number) {
                 Ok(response) => Ok(response),
                 Err(fallback_error) => Err(Box::new(configured_variant_fallback_failed(
                     request,
                     continue_session,
+                    attempt_number,
                     primary_error,
                     fallback_error,
                 ))),
@@ -80,8 +100,9 @@ fn run_prompt_with_continuation_typed(
 fn run_prompt_once(
     request: &OpencodeRunRequest,
     continue_session: bool,
+    attempt_number: usize,
 ) -> InternalResult<OpencodeRunResponse> {
-    let context = RunAttemptContext::from_request(request, continue_session);
+    let context = RunAttemptContext::from_request(request, continue_session, attempt_number);
     let arguments = build_run_arguments(request, continue_session);
     let output = Command::new(&request.command_path)
         .args(&arguments)
@@ -194,10 +215,16 @@ struct RunAttemptContext {
     variant: String,
     continue_session: bool,
     prompt_redaction: Option<String>,
+    attempt_number: usize,
+    max_attempts: usize,
 }
 
 impl RunAttemptContext {
-    fn from_request(request: &OpencodeRunRequest, continue_session: bool) -> Self {
+    fn from_request(
+        request: &OpencodeRunRequest,
+        continue_session: bool,
+        attempt_number: usize,
+    ) -> Self {
         Self {
             command_path: request.command_path.clone(),
             model: request.model.clone(),
@@ -205,6 +232,8 @@ impl RunAttemptContext {
             variant: variant_label(request.variant.as_deref()),
             continue_session,
             prompt_redaction: prompt_redaction(&request.prompt),
+            attempt_number,
+            max_attempts: request.retry_count.saturating_add(1),
         }
     }
 
@@ -216,6 +245,8 @@ impl RunAttemptContext {
             variant: PROVIDER_DEFAULT_VARIANT.to_string(),
             continue_session: false,
             prompt_redaction: None,
+            attempt_number: 1,
+            max_attempts: 1,
         }
     }
 }
@@ -227,10 +258,11 @@ fn variant_label(variant: Option<&str>) -> String {
 fn configured_variant_fallback_failed(
     request: &OpencodeRunRequest,
     continue_session: bool,
+    attempt_number: usize,
     primary_error: BoxedOpencodeError,
     fallback_error: BoxedOpencodeError,
 ) -> OpencodeError {
-    let context = RunAttemptContext::from_request(request, continue_session);
+    let context = RunAttemptContext::from_request(request, continue_session, attempt_number);
     let mut error = new_error(
         OpencodeErrorKind::ConfiguredVariantFallbackFailed,
         format!(
@@ -362,6 +394,9 @@ fn new_error(
         configured_variant: context.configured_variant.clone(),
         variant: context.variant.clone(),
         continue_session: context.continue_session,
+        attempts: usize_to_i64(context.attempt_number),
+        max_attempts: usize_to_i64(context.max_attempts),
+        exhausted: context.attempt_number >= context.max_attempts,
         exit_code: None,
         stderr_summary: None,
         error_events: Vec::new(),
@@ -457,6 +492,10 @@ fn extract_error_message(event: &Value) -> Option<String> {
         (false, None) => Some(name.to_string()),
         (true, None) => serde_json::to_string(error).ok(),
     }
+}
+
+fn usize_to_i64(value: usize) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
 }
 
 #[cfg(test)]

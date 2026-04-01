@@ -188,11 +188,13 @@ fn run_parsed(
         ],
     );
     let variant = resolve_reasoning_variant(&loaded.raw.lrm.qa_reasoning_target);
+    let retry_count = loaded.raw.lrm.opencode_retry_count_usize();
     let parsed_answer = match run_qa_prompt_with_retries(&OpencodeRunRequest {
         command_path: commands.opencode_command.clone(),
         model: loaded.raw.lrm.qa_model.clone(),
         prompt,
         variant,
+        retry_count,
     }) {
         Ok(parsed_answer) => parsed_answer,
         Err(error) => {

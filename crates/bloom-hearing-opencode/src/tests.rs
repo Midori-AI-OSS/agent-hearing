@@ -54,6 +54,7 @@ fn run_prompt_reports_launch_failure_as_typed_error() {
         model: "github-copilot/gpt-5.4-mini".to_string(),
         prompt: "Return JSON".to_string(),
         variant: None,
+        retry_count: 0,
     })
     .expect_err("expected launch failure");
 
@@ -69,6 +70,9 @@ fn run_prompt_reports_launch_failure_as_typed_error() {
     assert_eq!(error.configured_variant, None);
     assert_eq!(error.variant, "provider-default");
     assert!(!error.continue_session);
+    assert_eq!(error.attempts, 1);
+    assert_eq!(error.max_attempts, 1);
+    assert!(error.exhausted);
     assert!(error.cause_summary.is_some());
 }
 
@@ -86,6 +90,7 @@ fn run_prompt_reports_non_zero_exit_as_typed_error() {
         model: "github-copilot/gpt-5.4-mini".to_string(),
         prompt: "Return JSON".to_string(),
         variant: None,
+        retry_count: 0,
     })
     .expect_err("expected non-zero exit");
 
@@ -96,6 +101,160 @@ fn run_prompt_reports_non_zero_exit_as_typed_error() {
     assert_eq!(error.exit_code, Some(23));
     assert_eq!(error.stderr_summary, Some("provider blew up".to_string()));
     assert_eq!(error.variant, "provider-default");
+    assert_eq!(error.attempts, 1);
+    assert_eq!(error.max_attempts, 1);
+    assert!(error.exhausted);
+}
+
+#[test]
+fn run_prompt_retries_until_last_allowed_attempt_succeeds() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let script_path = temp_dir.path().join("fake-opencode.sh");
+    let counter_path = temp_dir.path().join("attempt-count.txt");
+    write_executable_script(
+        &script_path,
+        &format!(
+            r#"#!/bin/sh
+count_file="{}"
+count=0
+if [ -f "$count_file" ]; then
+  count=$(cat "$count_file")
+fi
+count=$((count + 1))
+printf '%s' "$count" > "$count_file"
+if [ "$count" -lt 3 ]; then
+  printf '%s\n' 'transient stderr' >&2
+  exit 17
+fi
+printf '%s\n' '{{"type":"text","part":{{"text":"recovered answer"}}}}'
+"#,
+            counter_path.display()
+        ),
+    );
+
+    let response = run_prompt(&OpencodeRunRequest {
+        command_path: script_path.to_string_lossy().to_string(),
+        model: "github-copilot/gpt-5.4-mini".to_string(),
+        prompt: "Return JSON".to_string(),
+        variant: None,
+        retry_count: 2,
+    })
+    .expect("expected retry success");
+
+    assert_eq!(response.text, "recovered answer");
+    assert_eq!(response.variant_used, "provider-default");
+    assert_eq!(
+        fs::read_to_string(&counter_path).expect("read counter"),
+        "3"
+    );
+}
+
+#[test]
+fn continuation_retries_until_last_allowed_attempt_succeeds() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let script_path = temp_dir.path().join("fake-opencode.sh");
+    let counter_path = temp_dir.path().join("continuation-attempt-count.txt");
+    write_executable_script(
+        &script_path,
+        &format!(
+            r#"#!/bin/sh
+continue_seen=0
+for argument in "$@"; do
+  if [ "$argument" = "-c" ]; then
+    continue_seen=1
+  fi
+done
+if [ "$continue_seen" -ne 1 ]; then
+  printf '%s\n' 'continuation flag missing' >&2
+  exit 29
+fi
+count_file="{}"
+count=0
+if [ -f "$count_file" ]; then
+  count=$(cat "$count_file")
+fi
+count=$((count + 1))
+printf '%s' "$count" > "$count_file"
+if [ "$count" -lt 3 ]; then
+  printf '%s\n' 'continuation transient stderr' >&2
+  exit 31
+fi
+printf '%s\n' '{{"type":"text","part":{{"text":"continuation recovered"}}}}'
+"#,
+            counter_path.display()
+        ),
+    );
+
+    let response = run_prompt_with_continuation(
+        &OpencodeRunRequest {
+            command_path: script_path.to_string_lossy().to_string(),
+            model: "github-copilot/gpt-5.4-mini".to_string(),
+            prompt: "Repair the JSON".to_string(),
+            variant: None,
+            retry_count: 2,
+        },
+        true,
+    )
+    .expect("expected continuation retry success");
+
+    assert_eq!(response.text, "continuation recovered");
+    assert_eq!(response.variant_used, "provider-default");
+    assert_eq!(
+        fs::read_to_string(&counter_path).expect("read counter"),
+        "3"
+    );
+}
+
+#[test]
+fn retry_exhaustion_preserves_attempt_metadata_in_diagnostics() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let script_path = temp_dir.path().join("fake-opencode.sh");
+    let counter_path = temp_dir.path().join("attempt-count.txt");
+    write_executable_script(
+        &script_path,
+        &format!(
+            r#"#!/bin/sh
+count_file="{}"
+count=0
+if [ -f "$count_file" ]; then
+  count=$(cat "$count_file")
+fi
+count=$((count + 1))
+printf '%s' "$count" > "$count_file"
+printf '%s\n' 'still failing' >&2
+exit 19
+"#,
+            counter_path.display()
+        ),
+    );
+
+    let error = run_prompt(&OpencodeRunRequest {
+        command_path: script_path.to_string_lossy().to_string(),
+        model: "github-copilot/gpt-5.4-mini".to_string(),
+        prompt: "Return JSON".to_string(),
+        variant: None,
+        retry_count: 2,
+    })
+    .expect_err("expected retry exhaustion");
+
+    let error = error
+        .downcast::<OpencodeError>()
+        .expect("typed opencode error");
+    assert_eq!(error.kind, OpencodeErrorKind::NonZeroExit);
+    assert_eq!(error.attempts, 3);
+    assert_eq!(error.max_attempts, 3);
+    assert!(error.exhausted);
+    assert_eq!(error.exit_code, Some(19));
+    assert_eq!(error.stderr_summary, Some("still failing".to_string()));
+    assert_eq!(
+        fs::read_to_string(&counter_path).expect("read counter"),
+        "3"
+    );
+
+    let diagnostics = error.diagnostics_value();
+    assert_eq!(diagnostics["attempts"], 3);
+    assert_eq!(diagnostics["max_attempts"], 3);
+    assert_eq!(diagnostics["exhausted"], true);
 }
 
 #[test]
@@ -126,6 +285,7 @@ exit 23
             model: "github-copilot/gpt-5.4-mini".to_string(),
             prompt: "Repair the JSON".to_string(),
             variant: Some("high".to_string()),
+            retry_count: 0,
         },
         true,
     )
@@ -141,11 +301,17 @@ exit 23
     assert_eq!(error.configured_variant, Some("high".to_string()));
     assert_eq!(error.variant, "high");
     assert!(error.continue_session);
+    assert_eq!(error.attempts, 1);
+    assert_eq!(error.max_attempts, 1);
+    assert!(error.exhausted);
 
     let primary = error.primary.expect("primary error");
     assert_eq!(primary.kind, OpencodeErrorKind::NoTextEvents);
     assert_eq!(primary.variant, "high");
     assert!(primary.continue_session);
+    assert_eq!(primary.attempts, 1);
+    assert_eq!(primary.max_attempts, 1);
+    assert!(primary.exhausted);
     assert_eq!(
         primary.error_events,
         vec!["UnknownError: configured variant failed".to_string()]
@@ -155,6 +321,9 @@ exit 23
     assert_eq!(fallback.kind, OpencodeErrorKind::NonZeroExit);
     assert_eq!(fallback.variant, "provider-default");
     assert!(fallback.continue_session);
+    assert_eq!(fallback.attempts, 1);
+    assert_eq!(fallback.max_attempts, 1);
+    assert!(fallback.exhausted);
     assert_eq!(fallback.exit_code, Some(23));
     assert_eq!(fallback.stderr_summary, Some("fallback stderr".to_string()));
 }
@@ -169,6 +338,7 @@ fn launch_failure_redacts_prompt_from_diagnostics() {
         model: "github-copilot/gpt-5.4-mini".to_string(),
         prompt: secret_prompt.to_string(),
         variant: Some("high".to_string()),
+        retry_count: 0,
     })
     .expect_err("expected launch failure");
 
@@ -186,6 +356,7 @@ fn build_run_arguments_match_legacy_invocation_without_continuation() {
         model: "github-copilot/gpt-5.4-mini".to_string(),
         prompt: "Return JSON".to_string(),
         variant: Some("high".to_string()),
+        retry_count: 0,
     };
     let arguments = build_run_arguments(&request, false);
     assert_eq!(
@@ -210,6 +381,7 @@ fn build_run_arguments_include_continuation_flag_for_repair_runs() {
         model: "github-copilot/gpt-5.4-mini".to_string(),
         prompt: "Repair the JSON".to_string(),
         variant: Some("xhigh".to_string()),
+        retry_count: 0,
     };
     let arguments = build_run_arguments(&request, true);
     assert_eq!(arguments[0], "run");
@@ -225,6 +397,7 @@ fn build_run_arguments_omit_variant_when_provider_default_is_requested() {
         model: "github-copilot/gpt-5.4-mini".to_string(),
         prompt: "Use default reasoning".to_string(),
         variant: None,
+        retry_count: 0,
     };
     let arguments = build_run_arguments(&request, false);
     assert!(!arguments.contains(&"--variant".to_string()));

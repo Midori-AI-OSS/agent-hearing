@@ -45,6 +45,7 @@ Edit `~/.midoriai/bloom-hearing/config.toml` as needed:
 - `[lrm] qa_reasoning_target`
 - `[lrm] review_timeout_sec`
 - `[lrm] qa_timeout_sec`
+- `[lrm] opencode_retry_count` (`6` means 6 automatic retries after the first attempt, for 7 total attempts)
 - `[transcribe_defaults] resolution_tier`
 - `[transcribe_defaults] max_seconds`
 - `[transcribe_defaults] chunk_target_sec`

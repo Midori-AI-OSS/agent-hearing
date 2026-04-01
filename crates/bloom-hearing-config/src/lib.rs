@@ -26,6 +26,7 @@ review_reasoning_target = "high"
 qa_reasoning_target = "high"
 review_timeout_sec = 20000
 qa_timeout_sec = 20000
+opencode_retry_count = 6
 
 [transcribe_defaults]
 resolution_tier = "mid"
@@ -129,6 +130,14 @@ pub struct LrmConfig {
     pub qa_reasoning_target: String,
     pub review_timeout_sec: i64,
     pub qa_timeout_sec: i64,
+    pub opencode_retry_count: i64,
+}
+
+impl LrmConfig {
+    pub fn opencode_retry_count_usize(&self) -> usize {
+        validated_opencode_retry_count(self.opencode_retry_count)
+            .expect("validated config should keep lrm.opencode_retry_count in range")
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -254,6 +263,8 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
     if raw.schema_version != CONFIG_SCHEMA_VERSION {
         anyhow::bail!("schema_version must be `{CONFIG_SCHEMA_VERSION}`")
     }
+    let _validated_opencode_retry_count =
+        validated_opencode_retry_count(raw.lrm.opencode_retry_count)?;
     let _validated_tier = ResolutionTier::from_str(&raw.transcribe_defaults.resolution_tier)
         .map_err(|error| anyhow::anyhow!(error))?;
 
@@ -367,6 +378,18 @@ fn optional_fixed_path(home_dir: &Path, value: &str) -> Result<Option<PathBuf>> 
     Ok(Some(expand_fixed_path(home_dir, value)?))
 }
 
+fn validated_opencode_retry_count(value: i64) -> Result<usize> {
+    if value < 0 {
+        anyhow::bail!("lrm.opencode_retry_count must be non-negative")
+    }
+    let retry_count = usize::try_from(value)
+        .map_err(|_| anyhow::anyhow!("lrm.opencode_retry_count is too large"))?;
+    retry_count
+        .checked_add(1)
+        .ok_or_else(|| anyhow::anyhow!("lrm.opencode_retry_count is too large"))?;
+    Ok(retry_count)
+}
+
 fn strip_lrm_legacy_fields_from_contents(contents: &str) -> (String, bool) {
     let mut lines = Vec::new();
     let mut in_lrm_section = false;
@@ -422,6 +445,7 @@ mod tests {
         assert!(bootstrap_created);
         assert_eq!(loaded.paths.root_dir, fixed_root_dir(&home_dir));
         assert_eq!(loaded.paths.config_path, fixed_config_path(&home_dir));
+        assert_eq!(loaded.raw.lrm.opencode_retry_count, 6);
         assert!(loaded.paths.config_path.exists());
         assert!(loaded.paths.cache_dir.exists());
         assert!(loaded.paths.prompts_dir.exists());
@@ -489,6 +513,43 @@ mod tests {
             super::load_from_path(&home_dir, &config_path)
                 .unwrap_or_else(|e| panic!("{replacement} should be accepted: {e}"));
         }
+    }
+
+    #[test]
+    fn zero_opencode_retry_count_is_accepted() {
+        let temp_dir = tempfile::tempdir().expect("temp dir");
+        let home_dir = temp_dir.path().join("home");
+        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+        let config_path = fixed_config_path(&home_dir);
+        fs::write(
+            &config_path,
+            super::default_config_contents()
+                .replace("opencode_retry_count = 6", "opencode_retry_count = 0"),
+        )
+        .expect("write config");
+        let loaded = super::load_from_path(&home_dir, &config_path).expect("config should load");
+        assert_eq!(loaded.raw.lrm.opencode_retry_count, 0);
+        assert_eq!(loaded.raw.lrm.opencode_retry_count_usize(), 0);
+    }
+
+    #[test]
+    fn negative_opencode_retry_count_is_rejected() {
+        let temp_dir = tempfile::tempdir().expect("temp dir");
+        let home_dir = temp_dir.path().join("home");
+        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
+        let config_path = fixed_config_path(&home_dir);
+        fs::write(
+            &config_path,
+            super::default_config_contents()
+                .replace("opencode_retry_count = 6", "opencode_retry_count = -1"),
+        )
+        .expect("write config");
+        let error = super::load_from_path(&home_dir, &config_path)
+            .expect_err("negative retry count should fail");
+        assert_eq!(
+            error.to_string(),
+            "lrm.opencode_retry_count must be non-negative"
+        );
     }
 
     #[test]

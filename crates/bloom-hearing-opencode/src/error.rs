@@ -27,6 +27,9 @@ pub struct OpencodeError {
     pub configured_variant: Option<String>,
     pub variant: String,
     pub continue_session: bool,
+    pub attempts: i64,
+    pub max_attempts: i64,
+    pub exhausted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
