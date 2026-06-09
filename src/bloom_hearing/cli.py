@@ -18,8 +18,6 @@ else:
 COMMAND_TO_BINARY = {
     "init": "bloom-hearing-init",
     "transcribe": "bloom-hearing-transcribe",
-    "review": "bloom-hearing-review",
-    "qa": "bloom-hearing-qa",
     "voice-map": "bloom-hearing-voice-map",
     "manage-voice": "bloom-hearing-manage-voice",
 }

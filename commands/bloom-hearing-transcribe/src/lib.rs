@@ -455,7 +455,6 @@ printf '%s\n' '{"segments":[{"start_sec":0.0,"end_sec":1.25,"text":"Henry says h
             ffmpeg_command: "/bin/sh".to_string(),
             ffprobe_command: script_path.to_string_lossy().to_string(),
             git_command: "/bin/sh".to_string(),
-            opencode_command: "/bin/sh".to_string(),
             python_command: fake_python.to_string_lossy().to_string(),
             os_name: "linux".to_string(),
         };

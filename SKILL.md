@@ -15,22 +15,37 @@ Run directly from git with `uvx`:
 uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing
 ```
 
-## Runtime guardrails
-
-- Config path is fixed to `~/.midoriai/bloom-hearing/config.toml`.
-- Do not use env vars for project behavior and do not invent a `--config` flag.
-- LRM backend is fixed internally to `opencode`.
-- Before model-dependent stages, run `opencode models --verbose` and use listed IDs for `lrm.review_model` and `lrm.qa_model`.
-- Use absolute `--input` paths.
+Config path is fixed to `~/.midoriai/bloom-hearing/config.toml`. Use absolute `--input` paths.
 
 ## Usage flow
 
-1. `init`
-2. `transcribe`
-3. `review`
-4. `qa`
+1. `transcribe` — run ASR with faster-whisper
+2. `review` — spawn a fresh sub-agent to clean the transcript. Write the cleaned markdown to the artifact path.
+3. `qa` — spawn a fresh sub-agent per question. The sub-agent returns compact JSON with `answer` and `confidence`.
 
 When `qa` depends on review output, keep `review` and `qa` sequential.
+
+## Review
+
+The main agent must delegate review to a fresh sub-agent. Do not process transcripts inline.
+
+1. Read the extraction artifact for the selected input/tier from `~/.midoriai/bloom-hearing/artifacts/runs/`.
+2. Spawn a sub-agent with the cleaned-markdown prompt:
+   - System: "You clean extracted transcript artifacts deterministically. Preserve meaning, keep speaker labels stable, and do not invent events."
+   - Provide the segments JSON from the extraction artifact.
+   - Expect cleaned markdown only.
+3. Write the sub-agent's output as the review artifact alongside the extraction, using the same pipeline and envelope structure the Rust tooling previously produced. Use `uv run python` (or `python` per the agent's rules) to compose JSON artifacts.
+
+## QA
+
+The main agent must delegate each QA question to a fresh sub-agent. Never answer questions directly.
+
+1. Identify the source artifact (review output or raw extraction).
+2. Spawn a sub-agent with the QA prompt:
+   - System: "You answer questions using only the provided hearing artifacts. Be concise and deterministic. If evidence is weak, say so directly in answer and lower confidence. Do not reply conversationally."
+   - Provide the artifact text and the question.
+   - Expect exactly one compact JSON object: `{"answer":"<string>","confidence":"<string>"}`.
+3. Collect and present the sub-agent's response. If the sub-agent produces invalid JSON or is missing required keys, retry with a fresh sub-agent (up to 5 repair attempts).
 
 ## Source and resolution behavior
 
@@ -43,19 +58,8 @@ When `qa` depends on review output, keep `review` and `qa` sequential.
 - Repo sync is enabled by repo presence, not by a separate toggle.
 - Mutating `manage-voice` actions follow `pull -> edit -> commit -> push` when repo-backed.
 
-## Storage cleanup
+## Troubleshooting
 
-- Safe cleanup (keeps config and voices): remove cache, logs, and artifacts from past runs.
-  ```bash
-  rm -rf ~/.midoriai/bloom-hearing/cache ~/.midoriai/bloom-hearing/logs ~/.midoriai/bloom-hearing/artifacts
-  ```
-- Keep `~/.midoriai/bloom-hearing/config.toml` and `~/.midoriai/bloom-hearing/voices` unless you intentionally want a full setup reset.
-
-## Error remediation style
-
-- For `LRM_EXECUTION_FAILED` or `opencode run returned no text events`, surface the root `opencode` or parser error first, then re-check models with `opencode models --verbose`.
-- For `qa response missing string field \`confidence\``, treat it as QA output-contract/model mismatch and switch QA model.
-- If `qa --source review` is missing source while extraction exists, fix/rerun `review` for the same tier before rerunning `qa`.
-- If `init` fails dependencies, report the exact missing dependency or path issue.
-- If repo-backed sync fails, report the failed step (`clone`, `pull`, `auth`, `branch`, `commit`, `push`).
-- Keep messages concrete: what failed, where, and the next command/config field to fix.
+- For missing dependencies, surface the exact missing tool/path (`ffmpeg`, `ffprobe`, `git`, permissions).
+- For `qa` sub-agent output missing `confidence`, retry with a fresh sub-agent.
+- If QA source is missing but extraction exists, run review for that tier before retrying QA.

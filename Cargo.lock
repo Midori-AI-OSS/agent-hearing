@@ -139,73 +139,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "bloom-hearing-opencode"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "bloom-hearing-prompts"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bloom-hearing-config",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
 name = "bloom-hearing-py"
 version = "0.1.0"
 dependencies = [
  "bloom-hearing-core",
  "bloom-hearing-init",
  "bloom-hearing-manage-voice",
- "bloom-hearing-qa",
- "bloom-hearing-review",
  "bloom-hearing-transcribe",
  "bloom-hearing-voice-map",
  "pyo3",
-]
-
-[[package]]
-name = "bloom-hearing-qa"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bloom-hearing-config",
- "bloom-hearing-contract",
- "bloom-hearing-core",
- "bloom-hearing-opencode",
- "bloom-hearing-prompts",
- "bloom-hearing-review",
- "bloom-hearing-transcribe",
- "clap",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "bloom-hearing-review"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bloom-hearing-config",
- "bloom-hearing-contract",
- "bloom-hearing-core",
- "bloom-hearing-opencode",
- "bloom-hearing-prompts",
- "bloom-hearing-transcribe",
- "clap",
- "serde",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]

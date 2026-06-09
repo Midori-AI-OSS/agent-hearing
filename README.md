@@ -11,19 +11,12 @@ For first-run setup and agent onboarding, use `setup.md`.
 Run directly from git with `uvx`:
 
 ```bash
-uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing init --format json
+uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing
 ```
 
 ## Configuration
 
 - Config file: `~/.midoriai/bloom-hearing/config.toml`
-- Before model-dependent runs, verify available models:
-
-```bash
-opencode models --verbose
-```
-
-- Set `review_model` and `qa_model` to IDs returned by `opencode models --verbose`.
 
 ## Agent Skill Install Handoff
 
@@ -38,6 +31,7 @@ Clone down this repo `https://github.com/Midori-AI-OSS/agent-hearing` then revie
 This repo uses `uv` + `maturin` + `PyO3` + `cargo`.
 
 ```bash
+uv sync
 uv run maturin develop
 uv run bloom-hearing --version
 ```

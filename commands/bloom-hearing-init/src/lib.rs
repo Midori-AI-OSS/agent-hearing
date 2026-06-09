@@ -136,7 +136,6 @@ fn run_parsed(
         (&loaded.paths.logs_dir, false),
         (&loaded.paths.voices_dir, false),
         (&loaded.paths.profiles_dir, repo_missing),
-        (&loaded.paths.prompts_dir, false),
     ] {
         let writable = (path.exists() && path.is_dir()) || allow_missing;
         checks.push(CheckResult {
@@ -161,7 +160,6 @@ fn run_parsed(
 
     checks.push(binary_check("ffmpeg", &commands.ffmpeg_command, true));
     checks.push(binary_check("ffprobe", &commands.ffprobe_command, true));
-    checks.push(binary_check("opencode", &commands.opencode_command, true));
     let git_required =
         loaded.raw.voice_repo.has_remote() || loaded.paths.voices_dir.join(".git").exists();
     checks.push(binary_check("git", &commands.git_command, git_required));
@@ -323,7 +321,6 @@ mod tests {
             ffmpeg_command: "/bin/sh".to_string(),
             ffprobe_command: "/bin/sh".to_string(),
             git_command: "/bin/sh".to_string(),
-            opencode_command: "/bin/sh".to_string(),
             python_command: "/bin/sh".to_string(),
             os_name: "linux".to_string(),
         };
@@ -350,7 +347,6 @@ mod tests {
             ffmpeg_command: "missing-ffmpeg".to_string(),
             ffprobe_command: "missing-ffprobe".to_string(),
             git_command: "missing-git".to_string(),
-            opencode_command: "missing-opencode".to_string(),
             python_command: "missing-python".to_string(),
             os_name: "windows".to_string(),
         };

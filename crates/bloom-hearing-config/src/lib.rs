@@ -19,15 +19,6 @@ const DEFAULT_CONFIG_TEMPLATE: &str = r#"schema_version = "1"
 default_output_format = "json"
 strict_init = false
 
-[lrm]
-review_model = "openai/gpt-oss-20b"
-qa_model = "openai/gpt-oss-120b"
-review_reasoning_target = "high"
-qa_reasoning_target = "high"
-review_timeout_sec = 20000
-qa_timeout_sec = 20000
-opencode_retry_count = 6
-
 [transcribe_defaults]
 resolution_tier = "mid"
 max_seconds = 0.0
@@ -60,11 +51,6 @@ branch = "main"
 commit_name = "Midori AI Bloom Hearing Bot"
 commit_email = "midoriai-hearing@local"
 commit_prefix = "[manage-voice]"
-
-[prompts]
-side_load_dir = "~/.midoriai/bloom-hearing/prompts"
-review_prompt_path = ""
-qa_prompt_path = ""
 "#;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -78,7 +64,6 @@ pub struct ManagedPaths {
     pub logs_dir: PathBuf,
     pub voices_dir: PathBuf,
     pub profiles_dir: PathBuf,
-    pub prompts_dir: PathBuf,
 }
 
 impl ManagedPaths {
@@ -90,7 +75,6 @@ impl ManagedPaths {
             &self.runs_dir,
             &self.logs_dir,
             &self.voices_dir,
-            &self.prompts_dir,
         ];
         if create_profiles_dir {
             paths.push(&self.profiles_dir);
@@ -108,36 +92,16 @@ impl ManagedPaths {
 pub struct AppConfig {
     pub schema_version: String,
     pub runtime: RuntimeConfig,
-    pub lrm: LrmConfig,
     pub transcribe_defaults: TranscribeDefaults,
     pub paths: PathConfig,
     pub voices: VoicesConfig,
     pub voice_repo: VoiceRepoConfig,
-    pub prompts: PromptConfig,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct RuntimeConfig {
     pub default_output_format: String,
     pub strict_init: bool,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct LrmConfig {
-    pub review_model: String,
-    pub qa_model: String,
-    pub review_reasoning_target: String,
-    pub qa_reasoning_target: String,
-    pub review_timeout_sec: i64,
-    pub qa_timeout_sec: i64,
-    pub opencode_retry_count: i64,
-}
-
-impl LrmConfig {
-    pub fn opencode_retry_count_usize(&self) -> usize {
-        validated_opencode_retry_count(self.opencode_retry_count)
-            .expect("validated config should keep lrm.opencode_retry_count in range")
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -185,13 +149,6 @@ impl VoiceRepoConfig {
     pub fn has_remote(&self) -> bool {
         !self.remote_url.trim().is_empty()
     }
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct PromptConfig {
-    pub side_load_dir: String,
-    pub review_prompt_path: String,
-    pub qa_prompt_path: String,
 }
 
 #[derive(Clone, Debug)]
@@ -242,14 +199,8 @@ pub fn bootstrap_and_load_from_home(home_dir: &Path) -> Result<(LoadedConfig, bo
 }
 
 pub fn load_from_path(home_dir: &Path, config_path: &Path) -> Result<LoadedConfig> {
-    let mut contents = fs::read_to_string(config_path)
+    let contents = fs::read_to_string(config_path)
         .with_context(|| format!("failed to read config file: {}", config_path.display()))?;
-    let (sanitized_contents, removed_provider) = strip_lrm_legacy_fields_from_contents(&contents);
-    if removed_provider {
-        fs::write(config_path, &sanitized_contents)
-            .with_context(|| format!("failed to rewrite config file: {}", config_path.display()))?;
-        contents = sanitized_contents;
-    }
     let raw: AppConfig = toml::from_str(&contents)
         .with_context(|| format!("failed to parse config file: {}", config_path.display()))?;
     validate_config(home_dir, config_path, raw)
@@ -263,8 +214,6 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
     if raw.schema_version != CONFIG_SCHEMA_VERSION {
         anyhow::bail!("schema_version must be `{CONFIG_SCHEMA_VERSION}`")
     }
-    let _validated_opencode_retry_count =
-        validated_opencode_retry_count(raw.lrm.opencode_retry_count)?;
     let _validated_tier = ResolutionTier::from_str(&raw.transcribe_defaults.resolution_tier)
         .map_err(|error| anyhow::anyhow!(error))?;
 
@@ -274,7 +223,6 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
     let fixed_runs = fixed_artifacts.join("runs");
     let fixed_logs = fixed_root.join("logs");
     let fixed_voices = fixed_root.join("voices");
-    let fixed_prompts = fixed_root.join("prompts");
     let resolved_root = expand_fixed_path(home_dir, &raw.paths.root_dir)?;
     let resolved_cache = expand_fixed_path(home_dir, &raw.paths.cache_dir)?;
     let resolved_artifacts = expand_fixed_path(home_dir, &raw.paths.artifacts_dir)?;
@@ -284,7 +232,6 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
     // voices.profiles_dir is intentionally user-configurable so agents can point to
     // an existing speaker library outside the default managed tree.
     let resolved_repo_path = expand_fixed_path(home_dir, &raw.voice_repo.repo_path)?;
-    let resolved_prompts = expand_fixed_path(home_dir, &raw.prompts.side_load_dir)?;
     if resolved_root != fixed_root {
         anyhow::bail!("paths.root_dir must resolve to {}", fixed_root.display())
     }
@@ -313,15 +260,6 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
         )
     }
 
-    let review_prompt_override = optional_fixed_path(home_dir, &raw.prompts.review_prompt_path)?;
-    let qa_prompt_override = optional_fixed_path(home_dir, &raw.prompts.qa_prompt_path)?;
-    if let Some(path) = review_prompt_override {
-        ensure_under_root(&fixed_root, &path, "prompts.review_prompt_path")?;
-    }
-    if let Some(path) = qa_prompt_override {
-        ensure_under_root(&fixed_root, &path, "prompts.qa_prompt_path")?;
-    }
-    ensure_under_root(&fixed_root, &resolved_prompts, "prompts.side_load_dir")?;
     if raw.voices.default_sample_rate_hz <= 0 {
         anyhow::bail!("voices.default_sample_rate_hz must be positive")
     }
@@ -341,16 +279,8 @@ fn validate_config(home_dir: &Path, config_path: &Path, raw: AppConfig) -> Resul
             logs_dir: fixed_logs,
             voices_dir: fixed_voices,
             profiles_dir: resolved_profiles,
-            prompts_dir: fixed_prompts,
         },
     })
-}
-
-fn ensure_under_root(root_dir: &Path, candidate: &Path, field_name: &str) -> Result<()> {
-    if !candidate.starts_with(root_dir) {
-        anyhow::bail!("{field_name} must stay under {}", root_dir.display())
-    }
-    Ok(())
 }
 
 fn expand_fixed_path(home_dir: &Path, value: &str) -> Result<PathBuf> {
@@ -371,62 +301,6 @@ fn expand_fixed_path(home_dir: &Path, value: &str) -> Result<PathBuf> {
     anyhow::bail!("config path values must be absolute or start with `~/`")
 }
 
-fn optional_fixed_path(home_dir: &Path, value: &str) -> Result<Option<PathBuf>> {
-    if value.trim().is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(expand_fixed_path(home_dir, value)?))
-}
-
-fn validated_opencode_retry_count(value: i64) -> Result<usize> {
-    if value < 0 {
-        anyhow::bail!("lrm.opencode_retry_count must be non-negative")
-    }
-    let retry_count = usize::try_from(value)
-        .map_err(|_| anyhow::anyhow!("lrm.opencode_retry_count is too large"))?;
-    retry_count
-        .checked_add(1)
-        .ok_or_else(|| anyhow::anyhow!("lrm.opencode_retry_count is too large"))?;
-    Ok(retry_count)
-}
-
-fn strip_lrm_legacy_fields_from_contents(contents: &str) -> (String, bool) {
-    let mut lines = Vec::new();
-    let mut in_lrm_section = false;
-    let mut removed_provider = false;
-    for line in contents.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') && trimmed.ends_with(']') {
-            let section_name = trimmed.trim_start_matches('[').trim_end_matches(']').trim();
-            in_lrm_section = section_name == "lrm";
-            lines.push(line);
-            continue;
-        }
-        if in_lrm_section && is_legacy_lrm_assignment_line(trimmed) {
-            removed_provider = true;
-            continue;
-        }
-        lines.push(line);
-    }
-    let mut sanitized = lines.join("\n");
-    if contents.ends_with('\n') {
-        sanitized.push('\n');
-    }
-    (sanitized, removed_provider)
-}
-
-fn is_legacy_lrm_assignment_line(trimmed_line: &str) -> bool {
-    if trimmed_line.is_empty() {
-        return false;
-    }
-    let content = trimmed_line.split('#').next().unwrap_or("").trim();
-    let Some((key, _value)) = content.split_once('=') else {
-        return false;
-    };
-    let key = key.trim();
-    key == "provider" || key == "allow_xhigh_if_supported"
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -445,10 +319,8 @@ mod tests {
         assert!(bootstrap_created);
         assert_eq!(loaded.paths.root_dir, fixed_root_dir(&home_dir));
         assert_eq!(loaded.paths.config_path, fixed_config_path(&home_dir));
-        assert_eq!(loaded.raw.lrm.opencode_retry_count, 6);
         assert!(loaded.paths.config_path.exists());
         assert!(loaded.paths.cache_dir.exists());
-        assert!(loaded.paths.prompts_dir.exists());
     }
 
     #[test]
@@ -492,67 +364,6 @@ mod tests {
     }
 
     #[test]
-    fn non_high_reasoning_targets_are_accepted() {
-        for (field, replacement) in [
-            (
-                "review_reasoning_target",
-                "review_reasoning_target = \"xhigh\"",
-            ),
-            ("qa_reasoning_target", "qa_reasoning_target = \"xhigh\""),
-        ] {
-            let temp_dir = tempfile::tempdir().expect("temp dir");
-            let home_dir = temp_dir.path().join("home");
-            fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
-            let config_path = fixed_config_path(&home_dir);
-            let original = format!("{field} = \"high\"");
-            fs::write(
-                &config_path,
-                super::default_config_contents().replace(&original, replacement),
-            )
-            .expect("write config");
-            super::load_from_path(&home_dir, &config_path)
-                .unwrap_or_else(|e| panic!("{replacement} should be accepted: {e}"));
-        }
-    }
-
-    #[test]
-    fn zero_opencode_retry_count_is_accepted() {
-        let temp_dir = tempfile::tempdir().expect("temp dir");
-        let home_dir = temp_dir.path().join("home");
-        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
-        let config_path = fixed_config_path(&home_dir);
-        fs::write(
-            &config_path,
-            super::default_config_contents()
-                .replace("opencode_retry_count = 6", "opencode_retry_count = 0"),
-        )
-        .expect("write config");
-        let loaded = super::load_from_path(&home_dir, &config_path).expect("config should load");
-        assert_eq!(loaded.raw.lrm.opencode_retry_count, 0);
-        assert_eq!(loaded.raw.lrm.opencode_retry_count_usize(), 0);
-    }
-
-    #[test]
-    fn negative_opencode_retry_count_is_rejected() {
-        let temp_dir = tempfile::tempdir().expect("temp dir");
-        let home_dir = temp_dir.path().join("home");
-        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
-        let config_path = fixed_config_path(&home_dir);
-        fs::write(
-            &config_path,
-            super::default_config_contents()
-                .replace("opencode_retry_count = 6", "opencode_retry_count = -1"),
-        )
-        .expect("write config");
-        let error = super::load_from_path(&home_dir, &config_path)
-            .expect_err("negative retry count should fail");
-        assert_eq!(
-            error.to_string(),
-            "lrm.opencode_retry_count must be non-negative"
-        );
-    }
-
-    #[test]
     fn custom_profiles_dir_is_accepted() {
         let temp_dir = tempfile::tempdir().expect("temp dir");
         let home_dir = temp_dir.path().join("home");
@@ -571,84 +382,5 @@ mod tests {
         let loaded = super::load_from_path(&home_dir, &config_path)
             .expect("custom profiles_dir should be accepted");
         assert_eq!(loaded.paths.profiles_dir, custom_profiles);
-    }
-
-    #[test]
-    fn load_strips_legacy_lrm_provider_field() {
-        let temp_dir = tempfile::tempdir().expect("temp dir");
-        let home_dir = temp_dir.path().join("home");
-        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
-        let config_path = fixed_config_path(&home_dir);
-        fs::write(
-            &config_path,
-            super::default_config_contents().replace(
-                "[lrm]\nreview_model",
-                "[lrm]\nprovider = \"opencode\"\nreview_model",
-            ),
-        )
-        .expect("write config");
-        super::load_from_path(&home_dir, &config_path).expect("config should load");
-        let rewritten = fs::read_to_string(&config_path).expect("read rewritten config");
-        assert!(!rewritten.contains("provider = \"opencode\""));
-    }
-
-    #[test]
-    fn load_strips_non_opencode_provider_without_failing() {
-        let temp_dir = tempfile::tempdir().expect("temp dir");
-        let home_dir = temp_dir.path().join("home");
-        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
-        let config_path = fixed_config_path(&home_dir);
-        fs::write(
-            &config_path,
-            super::default_config_contents().replace(
-                "[lrm]\nreview_model",
-                "[lrm]\nprovider = \"custom-backend\"\nreview_model",
-            ),
-        )
-        .expect("write config");
-        super::load_from_path(&home_dir, &config_path).expect("config should load");
-        let rewritten = fs::read_to_string(&config_path).expect("read rewritten config");
-        assert!(!rewritten.contains("provider = \"custom-backend\""));
-    }
-
-    #[test]
-    fn load_strips_legacy_allow_xhigh_field() {
-        let temp_dir = tempfile::tempdir().expect("temp dir");
-        let home_dir = temp_dir.path().join("home");
-        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
-        let config_path = fixed_config_path(&home_dir);
-        fs::write(
-            &config_path,
-            super::default_config_contents().replace(
-                "qa_reasoning_target = \"high\"\nreview_timeout_sec = 20000",
-                "qa_reasoning_target = \"high\"\nallow_xhigh_if_supported = false\nreview_timeout_sec = 20000",
-            ),
-        )
-        .expect("write config");
-        super::load_from_path(&home_dir, &config_path).expect("config should load");
-        let rewritten = fs::read_to_string(&config_path).expect("read rewritten config");
-        assert!(!rewritten.contains("allow_xhigh_if_supported"));
-    }
-
-    #[test]
-    fn empty_reasoning_targets_are_accepted() {
-        let temp_dir = tempfile::tempdir().expect("temp dir");
-        let home_dir = temp_dir.path().join("home");
-        fs::create_dir_all(fixed_root_dir(&home_dir)).expect("root dir");
-        let config_path = fixed_config_path(&home_dir);
-        fs::write(
-            &config_path,
-            super::default_config_contents()
-                .replace(
-                    "review_reasoning_target = \"high\"",
-                    "review_reasoning_target = \"\"",
-                )
-                .replace(
-                    "qa_reasoning_target = \"high\"",
-                    "qa_reasoning_target = \"\"",
-                ),
-        )
-        .expect("write config");
-        super::load_from_path(&home_dir, &config_path).expect("config should load");
     }
 }
