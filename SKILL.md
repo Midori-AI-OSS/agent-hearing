@@ -15,18 +15,13 @@ Run directly from git with `uvx`:
 uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing
 ```
 
-## Runtime guardrails
-
-- Config path is fixed to `~/.midoriai/bloom-hearing/config.toml`.
-- Do not use env vars for project behavior and do not invent a `--config` flag.
-- Use absolute `--input` paths.
+Config path is fixed to `~/.midoriai/bloom-hearing/config.toml`. Use absolute `--input` paths.
 
 ## Usage flow
 
-1. `init` — bootstrap config and verify dependencies
-2. `transcribe` — run ASR with faster-whisper
-3. `review` — **agent-native**: spawn a fresh sub-agent to clean and format the transcript. Never perform review in the main agent's own context. Write the cleaned markdown back to the same artifact paths that `bloom-hearing review` used.
-4. `qa` — **agent-native**: spawn a fresh sub-agent for each question. Never answer QA directly. The sub-agent reads the review or extraction artifact and returns compact JSON with `answer` and `confidence`.
+1. `transcribe` — run ASR with faster-whisper
+2. `review` — spawn a fresh sub-agent to clean the transcript. Write the cleaned markdown to the artifact path.
+3. `qa` — spawn a fresh sub-agent per question. The sub-agent returns compact JSON with `answer` and `confidence`.
 
 When `qa` depends on review output, keep `review` and `qa` sequential.
 
@@ -63,19 +58,8 @@ The main agent must delegate each QA question to a fresh sub-agent. Never answer
 - Repo sync is enabled by repo presence, not by a separate toggle.
 - Mutating `manage-voice` actions follow `pull -> edit -> commit -> push` when repo-backed.
 
-## Storage cleanup
-
-- Safe cleanup (keeps config and voices): remove cache, logs, and artifacts from past runs.
-  ```bash
-  rm -rf ~/.midoriai/bloom-hearing/cache ~/.midoriai/bloom-hearing/logs ~/.midoriai/bloom-hearing/artifacts
-  ```
-- Keep `~/.midoriai/bloom-hearing/config.toml` and `~/.midoriai/bloom-hearing/voices` unless you intentionally want a full setup reset.
-
-## Error remediation style
+## Troubleshooting
 
 - For missing dependencies, surface the exact missing tool/path (`ffmpeg`, `ffprobe`, `git`, permissions).
-- For `qa` sub-agent output missing `confidence`, treat it as a QA output-contract mismatch and retry with a fresh sub-agent.
-- If `qa --source review` is missing source while extraction exists, run `review` for the same tier before retrying `qa`.
-- If `init` fails dependencies, report the exact missing dependency or path issue.
-- If repo-backed sync fails, report the failed step (`clone`, `pull`, `auth`, `branch`, `commit`, `push`).
-- Keep messages concrete: what failed, where, and the next command/config field to fix.
+- For `qa` sub-agent output missing `confidence`, retry with a fresh sub-agent.
+- If QA source is missing but extraction exists, run review for that tier before retrying QA.
