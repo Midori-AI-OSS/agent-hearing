@@ -85,7 +85,7 @@ fn mutating_action_auto_clones_and_pushes_when_repo_is_configured() {
         ffmpeg_command: "/bin/sh".to_string(),
         ffprobe_command: "/bin/sh".to_string(),
         git_command: "git".to_string(),
-        opencode_command: "/bin/sh".to_string(),
+
         python_command: "/bin/sh".to_string(),
         os_name: "linux".to_string(),
     };
@@ -135,7 +135,7 @@ fn clone_failure_stops_before_local_profile_write() {
         ffmpeg_command: "/bin/sh".to_string(),
         ffprobe_command: "/bin/sh".to_string(),
         git_command: "git".to_string(),
-        opencode_command: "/bin/sh".to_string(),
+
         python_command: "/bin/sh".to_string(),
         os_name: "linux".to_string(),
     };
@@ -181,7 +181,7 @@ fn capture_uses_requested_device_seconds_and_sample_rate() {
         ffmpeg_command: fake_ffmpeg.to_string_lossy().to_string(),
         ffprobe_command: "/bin/sh".to_string(),
         git_command: "git".to_string(),
-        opencode_command: "/bin/sh".to_string(),
+
         python_command: "/bin/sh".to_string(),
         os_name: "linux".to_string(),
     };
@@ -272,7 +272,7 @@ fn push_failure_preserves_local_state_and_surfaces_sync_failure() {
         ffmpeg_command: "/bin/sh".to_string(),
         ffprobe_command: "/bin/sh".to_string(),
         git_command: "git".to_string(),
-        opencode_command: "/bin/sh".to_string(),
+
         python_command: "/bin/sh".to_string(),
         os_name: "linux".to_string(),
     };

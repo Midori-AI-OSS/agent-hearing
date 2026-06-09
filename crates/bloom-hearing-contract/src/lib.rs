@@ -5,7 +5,6 @@ pub use envelope::CODE_CONFIG_INVALID;
 pub use envelope::CODE_DEPENDENCY_MISSING;
 pub use envelope::CODE_INIT_CHECK_FAILED;
 pub use envelope::CODE_INPUT_INVALID;
-pub use envelope::CODE_LRM_EXECUTION_FAILED;
 pub use envelope::CODE_PLATFORM_UNSUPPORTED;
 pub use envelope::CODE_RESOLUTION_ARTIFACT_MISMATCH;
 pub use envelope::CODE_RESOLUTION_INVALID;

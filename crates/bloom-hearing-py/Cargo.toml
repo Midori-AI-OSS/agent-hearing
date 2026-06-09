@@ -12,8 +12,6 @@ crate-type = ["cdylib"]
 bloom-hearing-core = { path = "../bloom-hearing-core" }
 bloom-hearing-init = { path = "../../commands/bloom-hearing-init" }
 bloom-hearing-manage-voice = { path = "../../commands/bloom-hearing-manage-voice" }
-bloom-hearing-qa = { path = "../../commands/bloom-hearing-qa" }
-bloom-hearing-review = { path = "../../commands/bloom-hearing-review" }
 bloom-hearing-transcribe = { path = "../../commands/bloom-hearing-transcribe" }
 bloom-hearing-voice-map = { path = "../../commands/bloom-hearing-voice-map" }
 pyo3.workspace = true

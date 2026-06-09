@@ -16,8 +16,6 @@ fn run_command(
     let output = match command {
         "init" => bloom_hearing_init::run_with_dependencies(&args, &commands, None),
         "transcribe" => bloom_hearing_transcribe::run_with_dependencies(&args, &commands, None),
-        "review" => bloom_hearing_review::run_with_dependencies(&args, &commands, None),
-        "qa" => bloom_hearing_qa::run_with_dependencies(&args, &commands, None),
         "voice-map" => bloom_hearing_voice_map::run_with_dependencies(&args, &commands, None),
         "manage-voice" => bloom_hearing_manage_voice::run_with_dependencies(&args, &commands, None),
         _ => {
@@ -34,8 +32,6 @@ fn commands() -> Vec<String> {
     vec![
         "init".to_string(),
         "transcribe".to_string(),
-        "review".to_string(),
-        "qa".to_string(),
         "voice-map".to_string(),
         "manage-voice".to_string(),
     ]
