@@ -47,14 +47,6 @@ Edit `~/.midoriai/bloom-hearing/config.toml` as needed. Key sections:
 3. Review: spawn a fresh sub-agent (see SKILL.md) to clean the transcript
 4. QA: spawn a fresh sub-agent (see SKILL.md) to answer questions about the transcript
 
-## Agent Skill Install Handoff
-
-Let your agent install this skill — send this instruction:
-
-```markdown
-Clone down this repo `https://github.com/Midori-AI-OSS/agent-hearing` then review your `skill-creator` skill, install this skill from the repo. Go do what `setup.md` says to do.
-```
-
 ## Setup Error Handling
 
 - For review failures, retry with a fresh sub-agent using the same prompt and artifact.
