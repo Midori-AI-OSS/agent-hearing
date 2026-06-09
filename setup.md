@@ -10,6 +10,8 @@ Run directly from git with `uvx`:
 uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing init --format json
 ```
 
+Run `init` exactly once per install. It bootstraps the config directory and validates dependencies.
+
 ## Non-negotiables
 
 - Config path is fixed: `~/.midoriai/bloom-hearing/config.toml`.
@@ -29,35 +31,14 @@ Confirm these before editing config or running model-dependent stages:
 
 ## Config Fields To Set During Setup
 
-Edit `~/.midoriai/bloom-hearing/config.toml` as needed:
+Edit `~/.midoriai/bloom-hearing/config.toml` as needed. Key sections:
 
 - `schema_version`
-- `[runtime] default_output_format`
-- `[transcribe_defaults] resolution_tier`
-- `[transcribe_defaults] max_seconds`
-- `[transcribe_defaults] chunk_target_sec`
-- `[transcribe_defaults] chunk_min_sec`
-- `[transcribe_defaults] chunk_max_sec`
-- `[transcribe_defaults] chunk_overlap_sec`
-- `[transcribe_defaults] silence_threshold_db`
-- `[transcribe_defaults] min_silence_sec`
-- `[transcribe_defaults] gpu`
-- `[transcribe_defaults] skip_diarization`
-- `[transcribe_defaults] refresh_cache`
-- `[paths] root_dir`
-- `[paths] cache_dir`
-- `[paths] artifacts_dir`
-- `[paths] logs_dir`
-- `[paths] voices_dir`
-- `[voices] profiles_dir`
-- `[voices] default_sample_rate_hz`
-- `[voices] default_capture_seconds`
-- `[voice_repo] remote_url`
-- `[voice_repo] repo_path`
-- `[voice_repo] branch`
-- `[voice_repo] commit_name`
-- `[voice_repo] commit_email`
-- `[voice_repo] commit_prefix`
+- `[runtime]` — output format defaults
+- `[transcribe_defaults]` — resolution tier, chunk/silence/GPU settings, diarization, cache
+- `[paths]` — root, cache, artifacts, logs, voices directories
+- `[voices]` — profiles dir, default sample rate and capture seconds
+- `[voice_repo]` — remote URL, repo path, branch, commit identity
 
 ## First Validation Flow
 
@@ -65,6 +46,14 @@ Edit `~/.midoriai/bloom-hearing/config.toml` as needed:
 2. `bloom-hearing transcribe --input <abs-path> --resolution <tier> --format json`
 3. Review: spawn a fresh sub-agent (see SKILL.md) to clean the transcript
 4. QA: spawn a fresh sub-agent (see SKILL.md) to answer questions about the transcript
+
+## Agent Skill Install Handoff
+
+Let your agent install this skill — send this instruction:
+
+```markdown
+Clone down this repo `https://github.com/Midori-AI-OSS/agent-hearing` then review your `skill-creator` skill, install this skill from the repo. Go do what `setup.md` says to do.
+```
 
 ## Setup Error Handling
 
