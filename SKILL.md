@@ -30,7 +30,7 @@ uvx --from "git+https://github.com/Midori-AI-OSS/agent-hearing" bloom-hearing
 
 When `qa` depends on review output, keep `review` and `qa` sequential.
 
-## Review (agent-native)
+## Review
 
 The main agent must delegate review to a fresh sub-agent. Do not process transcripts inline.
 
@@ -41,7 +41,7 @@ The main agent must delegate review to a fresh sub-agent. Do not process transcr
    - Expect cleaned markdown only.
 3. Write the sub-agent's output as the review artifact alongside the extraction, using the same pipeline and envelope structure the Rust tooling previously produced. Use `uv run python` (or `python` per the agent's rules) to compose JSON artifacts.
 
-## QA (agent-native)
+## QA
 
 The main agent must delegate each QA question to a fresh sub-agent. Never answer questions directly.
 
